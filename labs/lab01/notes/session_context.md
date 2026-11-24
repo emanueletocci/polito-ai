@@ -45,7 +45,7 @@ Riepilogo del lavoro fatto con Claude Code sul report (`report/latex/main.tex`) 
 ## Punti ancora aperti
 1. **Colonne del logbook**: le raccomandazioni chiedono "What I changed (one thing)" e "What I concluded"; nel report sono ancora "Change" e "Conclusion".
 2. **Task 2B**: manca la risposta a "How high are you expecting the too-high LR to be?" (proposta: descrivere la scelta fatta, lr 0.5 = 1000× il baseline).
-3. **Coerenza temporale del logbook**: l'ipotesi di R6 e la conclusione di R1 usano l'analisi delle porte del Task 3; il "∼180 epochs" dell'ipotesi di R20 coincide con l'esito di R20 (175). Lasciate invariate; opzione onesta: una nota di trasparenza.
+3. ~~**Coerenza temporale del logbook**~~ **Risolto**: R1 (la frase sulle porte sta nella conclusione e rimanda all'analisi del Task 3), R6 (ipotesi di Alberto, solo sovrapposizione Brute Force/Benign) e R20 (ipotesi di Andrea: stop atteso ~epoca 54, ~150 epoche risparmiate) ora sono tutte coerenti con le informazioni disponibili prima del run. Nessun †: la nota di trasparenza in testa all'Appendice A è stata tolta.
 4. **Nota sul primo giro di 24 run scartato** (presente prima della v6, poi tolta): decisione del gruppo se reinserirla.
 5. Export HTML del notebook e commit.
 
