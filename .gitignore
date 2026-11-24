@@ -1,6 +1,5 @@
 labs/lab01/archive/*.pkl
 labs/lab01/archive/*.pt
-report.pdf
 
 # LaTeX build artifacts
 *.aux
