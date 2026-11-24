@@ -1,829 +1,350 @@
-% ===========================================================================
-% Lab 1 - AI and Cybersecurity
-% Compile with pdfLaTeX on Overleaf (no bibliography, no external packages
-% beyond the standard TeX Live ones).
-%
-% Structure:  main.tex  +  figures/*.png
-% ===========================================================================
 \documentclass[9pt]{extarticle}
-
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{newtxtext,newtxmath}      % Times-like font, as in the template
+\usepackage{mathptmx}
 \usepackage[a4paper,margin=1in]{geometry}
+\usepackage[expansion=false]{microtype}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{longtable}
 \usepackage{array}
-\usepackage{amsmath}
-\usepackage{microtype}
-\usepackage{enumitem}
 \usepackage{caption}
-\usepackage{titlesec}
+\usepackage{amsmath}
+\usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
-
-\captionsetup{font=footnotesize,labelfont=bf,skip=2pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{2pt}
-\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,topsep=2pt,parsep=0pt}
-\renewcommand{\arraystretch}{0.95}
-\setlength{\tabcolsep}{4pt}
-
-% Compact headings, to stay inside the 10-page limit.
-\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
-\titlespacing*{\section}{0pt}{6pt}{2pt}
-\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
-\titlespacing*{\subsection}{0pt}{4pt}{1pt}
-
-% Question / answer style required by the lab rules.
-\newcommand{\qa}[1]{\par\vspace{2pt}\noindent\textit{\textbf{Q:} #1}\par\nopagebreak\noindent}
-
-\newcommand{\run}[1]{\textsf{#1}}   % run identifiers from the logbook
-
+\renewcommand{\topfraction}{0.95}\renewcommand{\bottomfraction}{0.95}\renewcommand{\textfraction}{0.05}\renewcommand{\floatpagefraction}{0.8}\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}\setlength{\floatsep}{6pt plus 2pt minus 2pt}\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{1.05}
+\newcommand{\qa}[2]{\par\smallskip\noindent\textit{#1}\par\noindent\hspace{0.4em}#2\par}
+\newcommand{\R}[1]{\textsf{R#1}}
+\newcommand{\sd}{\ensuremath{\sim}}
+\newcommand{\ra}{\ensuremath{\rightarrow}}
+\newcommand{\la}{\ensuremath{\leftarrow}}
+\newcommand{\mi}{\ensuremath{-}}
+\newcommand{\pr}[1]{\ensuremath{#1}}
 \begin{document}
 
 \begin{center}
 {\Large\bfseries Lab 1: Feed-forward networks for network intrusion detection}\\[3pt]
-{\normalsize AI and Cybersecurity}\\[6pt]
-Group 9\\[2pt]
-{\small Antonio Amendolara, s364109 \quad Andrea Bruno, s[matricola]\\
-Alberto Mercurelli, s360214 \quad Emanuele Tocci, s363290}
+AI and Cybersecurity\\
+Group 9\\[3pt]
+Antonio Amendolara, s364109 \quad Andrea Bruno, s359688\\
+Alberto Mercurelli, s360214 \quad Emanuele Tocci, s363290
 \end{center}
 
-\vspace{-2pt}
+The lab provides 31,507 network flows described by 16 numerical features and labelled Benign, Brute Force, DoS Hulk or PortScan: a four-class intrusion-detection problem in which the interesting classes are the rare ones. The report walks through it in six tasks, from the data to the architecture.
 
-The lab provides 31,507 network flows described by 16 numerical features and labelled Benign,
-Brute Force, DoS Hulk or PortScan: a four-class intrusion-detection problem in which the interesting
-classes are the rare ones. The report walks through it in six tasks, from the data to the
-architecture.
+The main finding is that the data decisions, not the architecture, account for the differences that matter: scaling is worth 0.062 macro-F1, above the 0.05 noise threshold of Section 2.2; the class weights buy rare-class recall at a price of 0.075 macro-F1; and removing the destination port costs a nominal 0.024, below the threshold, while it removes a shortcut on which the model had been relying entirely. Once the loss function and the training protocol are held fixed, no architecture, optimizer or regularizer of Tasks 5 and 6 improves on a single 64-unit layer beyond the threshold.
 
-The result that organises the whole report is that the data decisions, not the architecture,
-account for the differences that matter: scaling is worth 0.062 macro-F1, above the 0.05 noise
-threshold of Section~\ref{sec:noise}; the class weights buy rare-class recall at a price of 0.075
-macro-F1; and removing the destination port costs 0.024 while it removes a shortcut on which the
-model had been relying entirely. Once the loss function and the training protocol are held fixed,
-no architecture, optimizer or regularizer of Tasks~5 and 6 improves on a single 64-unit layer
-beyond the threshold.
+We performed 24 runs in total, numbered \R{1} to \R{24}, as the variables \texttt{r1} to \texttt{r24} in the notebook and as the logbook in Appendix A. Models are chosen on validation only; the test set is used only where the lab asks for it (the validation-versus-test comparison of 2C, the counterfactual of Task 3, the verdict of 5D and the end of Task 6).
 
-The 24 runs are numbered \run{R1} to \run{R24}, as the variables \texttt{r1} to \texttt{r24} in the
-notebook and as the logbook in Appendix~A. Models are chosen on validation only; the test set
-appears where the lab asks for a verdict (5D and the end of Task~6).
+\section{Task 1: Preprocessing}
+\textbf{Inspection.} The four classes are strongly imbalanced: Benign 20,000 flows (63.5\%), PortScan 5,000 (15.9\%), DoS Hulk 5,000 (15.9\%) and Brute Force only 1,507 (4.8\%). The inspection of the 16 features found four kinds of problems (Figure~1).
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\topsep}{1pt}
+\item \textbf{Missing and infinite values:} Flow Bytes/s has 20 missing and 7 infinite values, Flow Packets/s 27 infinite ones. In total 27 rows contain an infinite value and 20 a missing value. Both features are rates divided by the flow duration, so the likely cause is a set of flows with zero duration.
+\item \textbf{Duplicates:} 2,111 rows of the raw data are exact copies of another row. Once the 29 invalid rows described below are removed, 2,094 remain (17 of the invalid rows were duplicates, all DoS Hulk). They are not spread evenly: of those 2,094, 1,114 belong to DoS Hulk (22.4\% of its 4,982 remaining flows) and 750 to Benign, while Brute Force loses 80 and PortScan 150. A DoS tool that repeats the same request produces flows with identical statistics.
+\item \textbf{Implausible values:} 2 Benign rows have negative values in Flow Duration, Flow IAT Mean, Flow Bytes/s and Flow Packets/s. Durations, rates and counters cannot be negative, so these rows are corrupted measurements.
+\item \textbf{Degenerate features:} no feature is constant, but two pairs are identical in every row (\textit{Total Fwd Packets} = \textit{Subflow Fwd Packets} and \textit{Fwd PSH Flags} = \textit{SYN Flag Count}).
+\end{itemize}
+\textbf{Cleaning.} Each problem found in the inspection is handled as follows.
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\topsep}{1pt}
+\item \textbf{Invalid values:} the 27 rows with an infinite or missing value and the 2 rows with negative values are dropped. They are a negligible fraction of the 31,507 rows. Keeping them would either break the scaling or teach the model values that cannot exist.
+\item \textbf{Duplicates:} the duplicate rows are dropped next. Otherwise the same flow could end up in both the training and the test set, so the model would be tested on traffic it has already seen and the score would be optimistic.
+\item \textbf{Identical columns:} the two pairs of identical columns are kept. They are redundant but harmless for a feed-forward network.
+\end{itemize}
+Deduplication is done last because in Task 3 the same function is reused with \texttt{drop\_port=True}, and removing the port creates new duplicates. Keeping the identical columns serves the same purpose: the column layout stays the same with and without the destination port, so the two halves of the lab remain comparable.
 
-% ===========================================================================
-\section{Task 1: Preprocessing}\label{sec:task1}
+\qa{Q: How many samples do you have before and after your cleaning?}{31,507 before and 29,384 after (Table~1): 6.7\% of the rows are removed, almost all of them duplicates, while invalid values are only a handful of rows. The removals are not uniform: since the duplicates are mostly DoS Hulk flows, that class loses more than a fifth of its samples and its share of the dataset drops accordingly.}
 
-\textbf{Inspection.} The four classes are strongly imbalanced: Benign 20,000 flows (63.5\%),
-PortScan 5,000 (15.9\%), DoS Hulk 5,000 (15.9\%) and Brute Force only 1,507 (4.8\%). The
-inspection of the 16 features found four kinds of problems (Figure~\ref{fig:issues}).
+\begin{table}[h]\centering\small
+\caption{Number of flows per class after each cleaning step (share of the final dataset in brackets). The steps are applied in this order; deduplication is last because it is also used after removing the destination port.}
+\begin{tabular}{lrrrr}\toprule
+Class & Raw & After inf/NaN & After negatives & After duplicates (final)\\\midrule
+Benign & 20,000 & 19,992 & 19,990 & 19,240 (65.5\%)\\
+PortScan & 5,000 & 4,999 & 4,999 & 4,849 (16.5\%)\\
+DoS Hulk & 5,000 & 4,982 & 4,982 & 3,868 (13.2\%)\\
+Brute Force & 1,507 & 1,507 & 1,507 & 1,427 (4.9\%)\\\midrule
+Total & 31,507 & 31,480 & 31,478 & 29,384 (100\%)\\\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Split.} The split is 70/15/15, stratified: 20,568 training, 4,408 validation and 4,408 test flows, with 214 Brute Force flows in both validation and test.
+
+\begin{figure}[!t]\centering
+\includegraphics[width=0.8\linewidth]{img/f-000.png}
+\caption{Data-quality issues per class (logarithmic horizontal axis). Duplicate rows dominate and are concentrated in DoS Hulk; infinite and negative values are a handful of rows, invisible at this scale but never zero.}
+\end{figure}
+
+\qa{Q: Given what you found about class balance, should the split be stratified? Why? Where did you fit any scaler/normalizer, on which partition, and what goes wrong if you fit it on all the data?}{Yes. Brute Force is less than 5\% of the data, so a random split can leave validation and test with noticeably more or fewer of its flows than training. Stratification keeps the class proportions practically identical in the three sets, while the random split lets them drift (Figure~2). The scaler is fitted on the training set only and then applied to validation and test. Fitting it on all the data would let the test set influence the mean and standard deviation used in training: information about the test data would leak into the model, and the test score would no longer be an honest estimate on unseen traffic.}
+
+\begin{figure}[!t]\centering
+\includegraphics[width=0.8\linewidth]{img/f-001.png}
+\caption{Share of each class in the three partitions with a stratified split (left) and with a random split using the same seed (right). Stratification keeps the proportions constant; the random split moves Brute Force between partitions.}
+\end{figure}
+
+\qa{Q: Which scaling did you pick and why? How did the outliers inform the choice?}{log1p followed by StandardScaler, fitted on the training set. The features have very different ranges and long right tails: most flows are short and small, but a few long sessions and attack flows reach values many orders of magnitude larger. These extremes are real traffic, not errors, so they were kept rather than clipped, and three scalers were compared (Figure~3). 
 
 \begin{itemize}
-  \item \emph{Missing and infinite values}: \texttt{Flow Bytes/s} has 20 missing and 7 infinite
-        values, \texttt{Flow Packets/s} 27 infinite ones. In total 27 rows contain an infinite
-        value and 20 a missing value. Both features are rates divided by the flow duration, so
-        the likely cause is a set of flows with zero duration.
-  \item \emph{Duplicates}: 2,111 rows of the raw data are exact copies of another row. Once the
-        29 invalid rows described below are removed, 2,094 remain (17 of the invalid rows were
-        duplicates, all DoS Hulk). They are not spread evenly: of those 2,094, 1,114 belong to DoS
-        Hulk (22.4\% of its 4,982 remaining flows) and 750 to Benign, while Brute Force loses 80
-        and PortScan 150. A DoS tool that repeats the same request produces flows
-        with identical statistics.
-  \item \emph{Implausible values}: 2 Benign rows have negative values in \texttt{Flow Duration},
-        \texttt{Flow IAT Mean}, \texttt{Flow Bytes/s} and \texttt{Flow Packets/s}. Durations,
-        rates and counters cannot be negative, so these rows are corrupted measurements.
-  \item \emph{Degenerate features}: no feature is constant, but two pairs are identical in every
-        row (\texttt{Total Fwd Packets} $=$ \texttt{Subflow Fwd Packets} and
-        \texttt{Fwd PSH Flags} $=$ \texttt{SYN Flag Count}).
+\item \textbf{StandardScaler} alone is dominated by the tails: the extreme values inflate the standard deviation, so most of the data is squeezed around zero. 
+\item \textbf{RobustScaler} spreads the bulk of the data well but leaves the tails untouched, so a few flows still dominate the gradient. 
+\item \textbf{log1p + StandardScaler} addresses the cause: it compresses the long tails and makes the distributions roughly symmetric, so the subsequent standardisation spreads the data evenly without extreme values. It has no parameters, so applying it to all partitions causes no leakage.}
 \end{itemize}
 
-\textbf{Cleaning.} The 27 rows with an infinite or a missing value and the 2 rows with negative
-values are dropped: 29 rows out of 31,507 is a negligible loss, and keeping them would either break
-the scaling or teach the model a value that does not exist. The duplicate rows are then dropped,
-because a duplicated flow can end up in both the training and the test set: the model would be
-tested on traffic it has already seen and the score would be optimistic. Deduplication is the
-\emph{last} step, because in Task~3 the same function is called with \texttt{drop\_port=True} and
-removing the port creates new duplicates. The two identical pairs of columns are kept: they are
-redundant but harmless for a feed-forward network, and they keep the column layout identical with
-and without the destination port, so the two halves of the lab stay comparable.
-
-\qa{How many samples do you have before and after your cleaning?}
-31,507 rows before and 29,384 after: 2,123 rows (6.7\%) are removed and 93.3\% of the data is
-kept. Table~\ref{tab:cleaning} splits the removals by step and by class. The three steps are very
-different in size: 27+2 rows for the invalid values and 2,094 for the duplicates that remain
-after them (2,111 in the raw data), which alone account for 98.6\% of the loss.
-
-\begin{table}[htbp]
-\centering\small
-\caption{Number of flows per class after each cleaning step (share of the final dataset in
-brackets). The steps are applied in this order; deduplication is last because it is also used
-after removing the destination port.}
-\label{tab:cleaning}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-Class & Raw & After inf/NaN & After negatives & After duplicates (final)\\
-\midrule
-Benign        & 20,000 & 19,992 & 19,990 & 19,240 (65.5\%)\\
-PortScan      &  5,000 &  4,999 &  4,999 &  4,849 (16.5\%)\\
-DoS Hulk      &  5,000 &  4,982 &  4,982 &  3,868 (13.2\%)\\
-Brute Force   &  1,507 &  1,507 &  1,507 &  1,427 (4.9\%)\\
-\midrule
-Total         & 31,507 & 31,480 & 31,478 & 29,384 (100\%)\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.68\textwidth]{figures/data_issues.png}
-\caption{Data-quality issues per class (logarithmic horizontal axis). Duplicate rows dominate and
-are concentrated in DoS Hulk; infinite and negative values are a handful of rows, invisible at
-this scale but never zero.}
-\label{fig:issues}
+\begin{figure}[!t]\centering
+\includegraphics[width=0.88\linewidth]{img/f-002.png}
+\caption{Distribution of each feature in the training set after the three scaling options (boxplots, symmetric-log axis, dashed lines at $\pm3$). Panel titles report the median IQR and the largest absolute value. Only log1p+StandardScaler spreads the bulk of the data without leaving extreme values.}
 \end{figure}
 
-\textbf{Split.} The split is 70/15/15, stratified, with seed 42: 20,568 training, 4,408
-validation and 4,408 test flows, with 214 Brute Force flows in both validation and test.
-
-\qa{Given what you found about class balance, should the split be stratified? Why? Where did you
-fit any scaler/normalizer, on which partition, and what goes wrong if you fit it on all the data?}
-Yes. Brute Force is 4.8\% of the data, so a random split can move a sizeable number of its 1,427
-flows from one partition to another. With the same seed, the stratified split keeps the Brute
-Force share within 0.01 points across the three sets (4.86\%, 4.85\%, 4.85\%), while the random
-split moves it between 4.45\% and 4.97\% (Figure~\ref{fig:split}), i.e.\ 219 Brute Force flows in
-validation (5 more than the 214 of the stratified split) and 196 in test (18 fewer); the direction
-depends on the seed, the variance is the problem.
-The scaler is fitted on the training partition only and then applied to validation and test.
-\texttt{log1p} learns no parameter, but \texttt{StandardScaler} learns a mean and a standard
-deviation: if it were fitted on all the data, those statistics would also depend on the test set,
-information from the test set would leak into training, and the test score would stop being an
-honest estimate on unseen traffic.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.72\textwidth]{figures/split.png}
-\caption{Share of each class in the three partitions with a stratified split (left) and with a
-random split using the same seed (right). Stratification keeps the proportions constant; the
-random split moves Brute Force between partitions.}
-\label{fig:split}
-\end{figure}
-
-\qa{Which scaling did you pick and why? How did the outliers inform the choice?}
-\texttt{log1p} followed by \texttt{StandardScaler}, fitted on the training set. The raw features
-span very different ranges: the flag counters are 0/1, the number of forward packets has median 2
-and maximum 18,605 (3,141 in the training set), \texttt{Flow Duration} reaches $1.2\cdot10^{8}$ and \texttt{Flow Bytes/s}
-$2.1\cdot10^{9}$. These extremes are plausible flows (long sessions, attack traffic), so they were kept
-instead of being clipped, and three scalers were compared (Figure~\ref{fig:scaling}).
-\texttt{StandardScaler} alone divides by a standard deviation inflated by the tails: the central
-50\% of the features is squeezed into a median IQR of 0.16 and the largest value still reaches 85,
-so most of the data collapses around zero. \texttt{RobustScaler} keeps the bulk well spread (median
-IQR 1.00) but does not change the shape of the distribution, so the tails still reach 13,957 scaled
-units and a few flows dominate the gradient. \texttt{log1p} attacks the cause: the features are
-counts, durations and rates with long right tails, and the logarithm makes them roughly symmetric
-before standardisation, leaving a usable dynamic range (median IQR 1.55, largest value 9). It has no
-parameters and every value is non-negative after cleaning, so applying it to all partitions causes
-no leakage.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.88\textwidth]{figures/scaling.png}
-\caption{Distribution of each feature in the training set after the three scaling options
-(boxplots, symmetric-log axis, dashed lines at $\pm3$). Panel titles report the median IQR and the
-largest absolute value. Only \texttt{log1p}+\texttt{StandardScaler} spreads the bulk of the data
-without leaving extreme values.}
-\label{fig:scaling}
-\end{figure}
-
-% ===========================================================================
 \section{Task 2: A first network}
-
 \subsection{Task 2A: Baseline}
-\textbf{Setup.} One hidden layer of 64 units, ReLU, cross-entropy loss, AdamW with learning rate
-$5\cdot10^{-4}$ and weight decay 0.01, batch size 64, at most 100 epochs, early stopping on the
-validation loss (patience 10, $\min\Delta=10^{-5}$, best weights restored), seed 42. These are the
-values suggested by the lab; they are kept unchanged so that \run{R1} is a simple, reproducible
-reference.
+\textbf{Setup.} One hidden layer of 64 units, ReLU, cross-entropy loss, AdamW with learning rate $5\cdot10^{-4}$ and weight decay 0.01, batch size 64, at most 100 epochs, early stopping on the validation loss (patience 10, min $\Delta=10^{-5}$, best weights restored), seed 42. These are the values suggested by the lab; they are kept unchanged so that \R{1} is a simple, reproducible reference.
 
-\textbf{Prediction (before running).} Brute Force is the hardest class, with the lowest
-\emph{recall}: it is 4.8\% of the data and the loss has no class weights, so the network should
-favour the majority class.
+\textbf{Expectation.} We expected Brute Force to be the hardest class, with the lowest recall: it is 4.8\% of the data and the loss has no class weights, so the network should favour the majority class.
 
-\qa{How do you pick the ``best'' model across epochs? Do the curves converge?}
-The weights kept are those of the epoch with the lowest validation loss, checked after every epoch,
-with patience 10 and the best weights restored at the end. The loss is used rather than the macro-F1
-because the loss is what the network minimises and it changes smoothly, while the macro-F1 jumps
-from one epoch to the next when a single rare flow changes side (Figure~\ref{fig:r1}, right). The
-curves do converge: both losses fall quickly in the first 20 epochs and then decrease very slowly,
-ending within 0.001 of each other (0.027 training, 0.028 validation), so there is no overfitting.
-Early stopping never fired: the best epoch is 96 of 100, so the curve was still improving
-marginally when the budget ended.
+\qa{Q: How do you pick the ``best'' model across epochs? Do the curves converge?}{The weights kept are those of the epoch with the lowest validation loss, checked after every epoch, with patience 10 and the best weights restored at the end. The loss is used rather than the macro-F1 because the loss is what the network minimises and it changes smoothly, while the macro-F1 jumps from one epoch to the next when a single rare flow changes side (Figure~4, right). The curves do converge: both losses fall quickly in the first 20 epochs and then decrease very slowly, ending within 0.001 of each other (0.027 training, 0.028 validation), so there is no overfitting. Early stopping never fired: the best epoch is 96 of 100, so the curve was still improving marginally when the budget ended.}
 
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.90\textwidth]{figures/r1_curves.png}
-\caption{\run{R1} (baseline). Left: training and validation loss. Right: validation macro-F1. The
-dashed line marks the best epoch (96). The two losses stay together and are still slowly
-decreasing at epoch 100.}
-\label{fig:r1}
+\begin{figure}[!t]\centering
+\includegraphics[width=0.88\linewidth]{img/f-003.png}
+\caption{\R{1} (baseline). Left: training and validation loss. Right: validation macro-F1. The dashed line marks the best epoch (96). The two losses stay together and are still slowly decreasing at epoch 100.}
 \end{figure}
 
-\qa{Do your hardest-class predictions hold up? Explain the per-class results.}
-Only partly, and the way it fails is informative. Brute Force is indeed the weakest class, with
-F1 0.953 against at least 0.988 for the others (Table~\ref{tab:r1}), but its \emph{recall} is the
-highest of all (0.995: 213 of 214 flows found) and its \emph{precision} the lowest (0.914). The
-errors therefore go the other way: 20 Benign flows are classified as Brute Force and 9 as DoS
-Hulk, while only one Brute Force flow is missed. So the rare class is not ignored: the model finds
-nearly all of it and pays with false positives. Brute Force is not hard because it is rare, but
-because some Benign flows look like it, so the network must be using a feature that the two classes
-share. Task~3 tests the obvious candidate, the destination port.
+\qa{Q: Do your hardest-class predictions hold up? Explain the per-class results.}{Only partly. Brute Force is indeed the weakest class, with F1 0.953 against at least 0.988 for the others (Table~2), but its recall is the highest of all (0.995: 213 of 214 flows found) and its precision the lowest (0.914). The errors therefore go the other way: 20 Benign flows are classified as Brute Force and 9 as DoS Hulk, while only one Brute Force flow is missed. So the rare class is not ignored: the model finds nearly all of it and pays with false positives. Brute Force is not hard because it is rare, but because some Benign flows look like it, so the network must be using a feature that the two classes share. Task 3 tests the obvious candidate, the destination port.}
 
-\begin{table}[htbp]
-\centering\small
-\caption{\run{R1} validation classification report (accuracy 0.992, macro-F1 0.983). Brute Force
-has the highest recall and the lowest precision.}
-\label{tab:r1}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-Class & Precision & Recall & F1 & Support\\
-\midrule
-Benign       & 0.999 & 0.990 & 0.994 & 2,886\\
-Brute Force  & 0.914 & 0.995 & 0.953 &   214\\
-DoS Hulk     & 0.980 & 0.997 & 0.988 &   580\\
-PortScan     & 0.999 & 0.996 & 0.997 &   728\\
-\midrule
-Macro avg    & 0.973 & 0.994 & 0.983 & 4,408\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{\R{1} validation classification report (accuracy 0.992, macro-F1 0.983). Brute Force has the highest recall and the lowest precision.}
+\begin{tabular}{lcccr}\toprule
+Class & Precision & Recall & F1 & Support\\\midrule
+Benign & 0.999 & 0.990 & 0.994 & 2,886\\
+Brute Force & 0.914 & 0.995 & 0.953 & 214\\
+DoS Hulk & 0.980 & 0.997 & 0.988 & 580\\
+PortScan & 0.999 & 0.996 & 0.997 & 728\\\midrule
+Macro avg & 0.973 & 0.994 & 0.983 & 4,408\\\bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Task 2B: Why the fundamentals matter}\label{sec:noise}
-Each run starts from \run{R1} and changes one thing (Table~\ref{tab:2b}, Figure~\ref{fig:2b}).
+\subsection{Task 2B: Why the fundamentals matter}
+Each run starts from \R{1} and changes one thing (Table~3, Figure~5).
 
-\textbf{Noise threshold.} Every run uses one seed, and validation holds only 43 PortScan flows once
-the port is removed, so small differences are not reliable. A difference in validation macro-F1
-below 0.05 is treated as noise, and this one rule is applied to every comparison of the
-report. Counting flows alone does not give this value (one PortScan flow moves the macro-F1 by about
-0.003); it comes from two measurements. Running the same notebook with the same seeds on a CPU instead of the
-GPU moved the macro-F1 of single runs by up to 0.042 (\run{R3}: 0.910 on GPU, 0.952 on CPU;
-\run{R16}: 0.817 and 0.782). And the validation macro-F1 of \run{R19} jumps by up to about 0.07
-between consecutive epochs (Figure~\ref{fig:6a}). Differences above 0.05 are reported as effects,
-differences below it as not distinguishable from noise.
+\textbf{Noise threshold.} Every run uses one seed, and validation holds only 43 PortScan flows once the port is removed, so small differences are not reliable. A difference in validation macro-F1 below 0.05 is treated as noise, and this one rule is applied to every comparison of the report. Counting flows alone does not give this value (one PortScan flow moves the macro-F1 by about 0.003); it comes from the instability of a single run: the validation macro-F1 of \R{19} jumps by up to about 0.07 between consecutive epochs (Figure~7). No run was repeated with another seed, so 0.05 is a prudent value, not a measured bound. Differences above 0.05 are reported as effects, differences below it as not distinguishable from noise.
 
-\qa{Rank S1 to S3 by how badly they hurt, and say which fundamental (scaling or the learning rate)
-you would get right first on a new problem.}
-By validation macro-F1 the order is S3 (0.893) $<$ S2 (0.910) $<$ S1 (0.921), against 0.983 for
-\run{R1}, but the gaps between the three runs (0.011 to 0.028) are below the noise threshold, so the
-ranking is not established. What is solid is that every failure hurts by more than 0.06 (S1 0.062,
-S2 0.073, S3 0.090). Brute Force F1 does not follow the same order: S2 is the worst (0.770), then S3
-(0.814) and S1 (0.846). Brute Force recall is 0.836 in S1, S2 and S3 and also in the linear model
-of Task~2C (\run{R6}); this is not a logging error: the check in the notebook shows that the same 35
-of the 214 Brute Force flows are missed in all four runs, so every degraded model loses the same
-subset of Brute Force flows and the differences in Brute Force F1 come from precision.
+\qa{Q: Rank S1 to S3 by how badly they hurt, and say which fundamental (scaling or the learning rate) you would get right first on a new problem.}{By validation macro-F1 the order is S3 (0.893) $<$ S2 (0.910) $<$ S1 (0.921), against 0.983 for \R{1}, but the gaps between the three runs (0.011 to 0.028) are below the noise threshold, so the ranking is not established. Each failure hurts by more than 0.06 (S1 0.062, S2 0.073, S3 0.090), above the threshold. Brute Force F1 does not follow the same order: S2 is the worst (0.770), then S3 (0.814) and S1 (0.846). Brute Force recall is 0.836 in S1, S2 and S3 and also in the linear model of Task 2C (\R{6}); this is not a logging error: the check in the notebook shows that the same 35 of the 214 Brute Force flows are missed in all four runs, so every degraded model loses the same subset of Brute Force flows and the differences in Brute Force F1 come from precision. In our runs scaling is not the most harmful failure: S1 is the mildest in macro-F1 and in Brute Force F1. We would still fix it first, for reasons that macro-F1 does not show. Without scaling the loss never gets close to the minimum (it stays in the thousands, against 0.03 for \R{1}) and the validation macro-F1 swings between 0.55 and 0.92 from one epoch to the next (Figure~5, panel a), so the model is unreliable even when its best epoch looks acceptable. AdamW rescales the step of every parameter, so it probably hides part of the damage; we did not test another optimizer on unscaled data, so we would not count on this in a new problem. Scaling is also a property of the data that no learning rate can compensate, and it costs one line. The learning rate is the second knob: it needs a sweep, but its failures (S2, S3) are visible at once in the loss curve.}
 
-The data do not say that scaling is the most harmful failure: S1 is the least harmful in macro-F1
-and in Brute Force F1. \emph{Scaling} would still be fixed first, for reasons that macro-F1 hides.
-Without scaling the loss never gets close to the minimum (it stays in the thousands, against 0.03
-for \run{R1}) and the validation macro-F1 swings between 0.55 and 0.92 from one epoch to the next
-(Figure~\ref{fig:2b}, panel a), so the model is unreliable even when its best epoch looks acceptable.
-AdamW rescales the step of every parameter, so it is expected to hide part of the damage; no other
-optimizer was tested, and this should not be counted on in a new problem. Scaling is also a property of
-the data that no learning rate can compensate, and it costs one line. The learning rate is the
-second knob: it needs a sweep, but its failures (S2, S3) are visible at once in the loss curve.
+\qa{Q: Suppose you were handed just one of these loss curves, with no note of what had been changed. What in the shape of the curve would point you to the cause?}{Three signatures, all visible in Figure~5. \textit{Scale:} an untrained network over four classes has a loss of about $\ln4\approx1.4$, so a first loss of $\sim$80,000 (panel a) says the inputs are unscaled, and the curve then keeps jumping because the large-range features dominate the gradient. \textit{Oscillation:} a loss of normal size that goes up and down instead of down, with the validation loss spiking to 22 and a best epoch of 5 (panel b), says the learning rate is too high: every step overshoots the minimum, and AdamW only caps the size of the step, which is why the loss oscillates instead of exploding. \textit{A smooth curve that never converges:} a loss that decays regularly but is still at 0.3 when the budget ends (panel c), with training and validation almost on top of each other, says the learning rate is too low: the direction is right and the progress per step is 100 times too small. Panel (c) already reaches macro-F1 0.9 at epoch 100: the classification metric hides how far the model is from the minimum, another reason to read the loss curve.}
 
-\qa{Suppose you were handed just one of these loss curves, with no note of what had been changed.
-What in the shape of the curve would point you to the cause?}
-Three signatures, all visible in Figure~\ref{fig:2b}. \emph{Scale}: an untrained network over four
-classes has a loss of about $\ln 4\approx1.4$, so a first loss of $\sim$80,000 (panel a) says the
-inputs are unscaled, and the curve then keeps jumping because the large-range features dominate the
-gradient. \emph{Oscillation}: a loss of normal size that goes up and down instead of down, with
-the validation loss spiking to 22 and a best epoch of 5 (panel b), says the learning rate is too
-high: every step overshoots the minimum, and AdamW only caps the size of the step, which is why
-the loss oscillates instead of exploding. \emph{A smooth curve that never converges}: a loss that
-decays regularly but is still at 0.3 when the budget ends (panel c), with training and validation
-almost on top of each other, says the learning rate is too low: the direction is right and the
-progress per step is 100 times too small. Panel (c) already reaches macro-F1 0.9 at epoch 100: the
-classification metric hides how far the model is from the minimum, another reason to read the loss
-curve.
-
-\begin{table}[htbp]
-\centering\small
-\caption{Task 2B, one change per run from \run{R1} (validation). The last column gives the best epoch
-over the epochs actually run, i.e.\ where early stopping stopped the training.}
-\label{tab:2b}
-\begin{tabular}{@{}llrrrr@{}}
-\toprule
-Run & Change & Macro-F1 & BF F1 & BF recall & Best epoch\\
-\midrule
-\run{R1} & baseline                    & 0.983 & 0.953 & 0.995 &  96/100\\
-\run{R2} & S1: no scaling              & 0.921 & 0.846 & 0.836 &  46/56\\
-\run{R3} & S2: lr $5\cdot10^{-4}\to0.5$  & 0.910 & 0.770 & 0.836 &   5/15\\
-\run{R4} & S3: lr $5\cdot10^{-4}\to5\cdot10^{-6}$ & 0.893 & 0.814 & 0.836 & 100/100\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Task 2B, one change per run from \R{1} (validation). The last column gives the best epoch and the number of epochs actually run.}
+\begin{tabular}{llcccc}\toprule
+Run & Change & Macro-F1 & BF F1 & BF recall & Best epoch\\\midrule
+\R{1} & baseline & 0.983 & 0.953 & 0.995 & 96/100\\
+\R{2} & S1: no scaling & 0.921 & 0.846 & 0.836 & 46/56\\
+\R{3} & S2: lr $5\cdot10^{-4}\to0.5$ & 0.910 & 0.770 & 0.836 & 5/15\\
+\R{4} & S3: lr $5\cdot10^{-4}\to5\cdot10^{-6}$ & 0.893 & 0.814 & 0.836 & 100/100\\\bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.70\textwidth]{figures/r2_r3_r4_curves.png}
-\caption{Loss and validation macro-F1 of the three failure modes, same layout as
-Figure~\ref{fig:r1}: (a) S1, no scaling, initial loss $\sim$80,000; (b) S2, learning rate 0.5,
-oscillating loss, best epoch 5; (c) S3, learning rate $5\cdot10^{-6}$, slow monotone descent still
-far from the minimum at epoch 100.}
-\label{fig:2b}
+\begin{figure}[!t]\centering
+\includegraphics[width=0.7\linewidth]{img/f-004.png}
+\caption{Loss and validation macro-F1 of the three failure modes, same layout as Figure~4: (a) S1, no scaling, initial loss $\sim$80,000; (b) S2, learning rate 0.5, oscillating loss, best epoch 5; (c) S3, learning rate $5\cdot10^{-6}$, slow monotone descent still far from the minimum at epoch 100.}
 \end{figure}
 
 \subsection{Task 2C: Final baseline}
-\run{R5} repeats \run{R1} with 300 epochs, since \run{R1} was still improving at epoch 96 of 100. It
-reaches the same 0.983 macro-F1 (best epoch 156 of 166): the extra budget bought stability, not
-accuracy, and it is kept as the baseline to beat. \run{R6} then changes the activation to linear.
+\R{5} repeats \R{1} with 300 epochs, since \R{1} was still improving at epoch 96 of 100. It reaches the same 0.983 macro-F1 (best epoch 156 of 166): the extra budget bought stability, not accuracy, and it is kept as the baseline to beat. \R{6} then changes the activation to linear.
 
-\qa{Compare validation vs test. Does it generalize (is the gap small)?}
-Yes (Table~\ref{tab:2c}). Validation: accuracy 0.992, macro-F1 0.983, loss 0.0273. Test: accuracy 0.992, macro-F1 0.983,
-loss 0.0282. The gaps are +0.0009 in loss and $-0.0003$ in macro-F1, Brute Force recall is 0.995 on
-validation and 1.000 on test, and no class moves by more than 0.001. A model trained once on 20,568
-flows and evaluated on 4,408 unseen ones reproduces its validation score, so there is no
-overfitting to the validation set and the split is sound.
+\qa{Q: Compare validation vs test. Does it generalize (is the gap small)?}{Yes (Table~4). Validation: accuracy 0.992, macro-F1 0.983, loss 0.0273. Test: accuracy 0.992, macro-F1 0.983, loss 0.0282. The gaps are +0.0009 in loss and $-$0.0003 in macro-F1, Brute Force recall is 0.995 on validation and 1.000 on test, the F1 of Brute Force is unchanged (0.953) and that of DoS Hulk moves from 0.989 to 0.987. A model trained once on 20,568 flows and evaluated on 4,408 unseen ones reproduces its validation score, so there is no overfitting to the validation set and the split is sound.}
 
-\qa{Does switching the activation (ReLU $\to$ linear, \run{R6}) change per-class behaviour? Would it
-be fair to compare these two on the test set, or is the test set off-limits for choosing between
-them? Why?}
-Yes, and selectively: macro-F1 drops from 0.983 to 0.922, driven by Brute Force (F1 0.953 $\to$
-0.797, recall 0.995 $\to$ 0.836) and DoS Hulk (0.988 $\to$ 0.922), while PortScan barely moves
-(0.997 $\to$ 0.992) and accuracy stays at 0.962. The two classes that lose the most are exactly the
-two that live on port 80, which is what a linear model cannot separate from the Benign traffic that
-also uses port 80 (10.5\% of the Benign flows). Comparing them on the test set would be unfair: the
-choice between ReLU and linear is a model-selection decision, so it belongs to validation. Using
-test to pick the winner would make it part of the selection and its score would no longer estimate
-performance on new traffic.
+\qa{Q: Does switching the activation (ReLU $\to$ linear, \R{6}) change per-class behaviour? Would it be fair to compare these two on the test set, or is the test set off-limits for choosing between them? Why?}{Yes, and selectively: macro-F1 drops from 0.983 to 0.922, driven by Brute Force (F1 0.953 $\to$ 0.797, recall 0.995 $\to$ 0.836) and DoS Hulk (0.989 $\to$ 0.922), while PortScan barely moves (0.997 $\to$ 0.992) and accuracy falls from 0.992 to 0.962. The two classes that lose the most are exactly the two that live on port 80, which is consistent with a linear model being unable to separate them from the Benign traffic that also uses port 80 (10.5\% of the Benign flows); this was not tested directly. Comparing them on the test set would be unfair: the choice between ReLU and linear is a model-selection decision, so it belongs to validation. Using test to pick the winner would make it part of the selection and its score would no longer estimate performance on new traffic.}
 
-\begin{table}[htbp]
-\centering\small
-\caption{Task 2C: the 300-epoch baseline \run{R5} on validation and test, and the linear-activation
-variant \run{R6} on validation.}
-\label{tab:2c}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-Model / split & Accuracy & Macro-F1 & BF F1 & DoS F1 \\
-\midrule
-\run{R5} validation (300 epochs) & 0.992 & 0.983 & 0.953 & 0.989\\
-\run{R5} test                     & 0.992 & 0.983 & 0.953 & 0.987\\
-\run{R6} validation (linear)      & 0.962 & 0.922 & 0.797 & 0.922\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Task 2C: the 300-epoch baseline \R{5} on validation and test, and the linear-activation variant \R{6} on validation.}
+\begin{tabular}{lcccc}\toprule
+Model / split & Accuracy & Macro-F1 & BF F1 & DoS F1\\\midrule
+\R{5} validation (300 epochs) & 0.992 & 0.983 & 0.953 & 0.989\\
+\R{5} test & 0.992 & 0.983 & 0.953 & 0.987\\
+\R{6} validation (linear) & 0.962 & 0.922 & 0.797 & 0.922\\\bottomrule
 \end{tabular}
 \end{table}
 
-% ===========================================================================
 \section{Task 3: When a feature biases the model}
+\qa{Q: Is ``Brute Force always on port 80'' a property of brute-force attacks in general, or an artefact of this dataset? If your model sees this, what is it likely to learn?}{It is an artefact of how this dataset was collected and labelled, not a property of brute-force traffic: a brute-force attempt against SSH, FTP or a web login form runs on a different port, and port 80 is simply where this capture placed it. The measurement confirms how clean the shortcut is: 100\% of the Brute Force flows and 100\% of the DoS Hulk flows are on port 80, against 10.5\% of the Benign flows and 0.1\% of the PortScan flows. A model that sees the port can therefore separate Brute Force from 89.5\% of Benign with a single threshold on one input, and it will learn exactly that: the port, not the traffic shape. The evidence was already in Task 2A, where 20 of the 21 Brute Force errors were false positives on the 10.5\% of Benign flows that share the port (only one Brute Force flow was missed), and where the linear model lost most of its accuracy on the same two classes.}
 
-\qa{Is ``Brute Force always on port 80'' a property of brute-force attacks in general, or an artefact
-of this dataset? If your model sees this, what is it likely to learn?}
-It is an artefact of how this dataset was collected and labelled, not a property of brute-force
-traffic: a brute-force attempt against SSH, FTP or a web login form runs on a different port, and
-port 80 is simply where this capture placed it. The measurement confirms how clean the shortcut is:
-100\% of the Brute Force flows and 100\% of the DoS Hulk flows are on port 80, against 10.5\% of the
-Benign flows and 0.1\% of the PortScan flows. A model that sees the port can therefore separate
-Brute Force from 89.5\% of Benign with a single threshold on one input, and it will learn exactly
-that: the port, not the traffic shape. The evidence was already in Task~2A, where 20 of the 21
-Brute Force errors were false positives on the 10.5\% of Benign flows that share the port (only one
-Brute Force flow was missed), and where the linear model lost most of its accuracy on the same two classes.
+\qa{Q: (Counterfactual, after running) Did your prediction hold? What does this reveal about what the model was really using to detect Brute Force?}{We expected Brute Force recall to collapse, because the model had learned the port and not the traffic. It did. The 214 Brute Force test flows were moved from port 80 to port 8080 and inference was re-run with \R{5}, without retraining: recall 1.000 $\to$ 0.000 (F1 0.000), accuracy 0.992 $\to$ 0.943, macro-F1 0.983 $\to$ 0.736, and the unweighted loss jumps from 0.028 to 0.903. Benign, DoS Hulk and PortScan are essentially unchanged (recall 0.989, 0.997, 0.997), and all 214 Brute Force flows are now predicted Benign (Figure~6). Changing a single column, without retraining, makes the class disappear: the model was reading the destination port.}
 
-\qa{(Counterfactual, after running) Did your prediction hold? What does this reveal about what the
-model was really using to detect Brute Force?}
-Prediction (written before running): Brute Force recall would collapse, because the model never
-learned to recognise the traffic, only the port. It held, completely. The 214 Brute Force test
-flows were moved from port 80 to port 8080 and inference was re-run with \run{R5}, without
-retraining: recall
-1.000 $\to$ 0.000 (F1 0.000), accuracy 0.992 $\to$ 0.943, macro-F1 0.983 $\to$ 0.736, and the
-unweighted loss jumps from 0.028 to 0.903. Benign, DoS Hulk and PortScan are essentially unchanged
-(recall 0.989, 0.997, 0.997), and all 214 Brute Force flows are now predicted Benign
-(Figure~\ref{fig:cf}). A single column changed, no retraining, and the class disappears: the model
-was reading the destination port.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.42\textwidth]{figures/cm_counterfactual.png}
-\caption{Counterfactual test with \run{R5}: only the destination port of the Brute Force flows
-changed (80 $\to$ 8080). The Brute Force row has no correct prediction left.}
-\label{fig:cf}
+\begin{figure}[!t]\centering
+\includegraphics[width=0.45\linewidth]{img/f-005.png}
+\caption{Counterfactual test with \R{5}: only the destination port of the Brute Force flows changed (80 $\to$ 8080). The Brute Force row has no correct prediction left.}
 \end{figure}
 
-\textbf{The port-free dataset.} \texttt{Destination Port} is removed and cleaning, split and
-scaling are redone. Table~\ref{tab:t3} compares three datasets: \run{D} (with the port, de-duplicated),
-\run{D1} (port removed, no deduplication) and \run{D2} (port removed, de-duplicated), which is the
-one used from Task~4 on. \run{D2} keeps 22,468 flows: 15,727 training, 3,370 validation, 3,371
-test.
+\textbf{The port-free dataset.} Destination Port is removed and cleaning, split and scaling are redone. Table~5 compares three datasets: D (with the port, de-duplicated), D1 (port removed, no deduplication) and D2 (port removed, de-duplicated), which is the one used from Task 4 on. D2 keeps 22,468 flows: 15,727 training, 3,370 validation, 3,371 test.
 
-\qa{Count your classes after cleaning now, and compare to before. One class shrinks dramatically
-when you remove the port and de-duplicate. Which one, and by how much?}
-PortScan, by 94.1\%: 4,849 flows in \run{D}, 285 in \run{D2}. Benign loses 12.2\%, while DoS Hulk
-and Brute Force end at exactly their \run{D} counts: the extra rows that appear in \run{D1} are
-duplicates that only exist once the port is removed, and deduplication removes them again.
-
-\qa{Why does that class collapse while the others barely move? What does that tell you about what
-the model ``knew'' about that class before you removed the port?}
-Because a port scan is, by definition, the same connection attempt repeated on many different
-ports. With the port in the features every probe is a different flow; without it, 4,714 of the 4,999
-PortScan flows become exact duplicates of one another and disappear. Brute Force and DoS Hulk
-barely move because their flows differ in size, duration and rate, not only in the port. What the
-model \emph{knew} about PortScan was therefore mostly the port value itself: the class had very
-little intrinsic variety to learn. This is the same failure as in the counterfactual, in the
-opposite direction: the model was rewarded for reading an input that identifies the class rather
-than describing it.
-
-\qa{After dropping the port, which class is now the rarest? How balanced is the data now?}
-PortScan, with 285 flows (1.3\% of \run{D2}); Brute Force is now the second rarest with 1,427
-(6.4\%), Benign is 75.2\% and DoS Hulk 17.2\%. The problem is \emph{more} imbalanced than before in
-terms of the rarest class, while the biggest class has grown from 65.5\% to 75.2\% of the data. In
-absolute terms, validation and test contain 43 PortScan flows each: one flow moves their recall by
-2.3 points, so the per-class metrics of this class are coarse (the noise threshold used for macro-F1
-is set in Section~\ref{sec:noise}).
-
-\qa{Knowing that de-duplication decimates one class once the port is gone, do you still de-duplicate?
-Argue your choice.}
-Yes. The alternative is to keep 4,714 copies of a handful of PortScan flows, which is worse for two
-reasons: the model would be trained and tested on the same flows (the leakage argument of Task~1),
-and the class would look 17 times larger than the number of distinct behaviours it contains, so any
-score on it would be an artefact of counting. Deduplicating makes the task harder but honest: 285
-distinct flows are still 285 different behaviours, and \run{R7} shows that the class remains
-detectable (validation recall 0.907). The cost of this choice is measured, not hidden: a nominal
-0.024 macro-F1 that the port-free, de-duplicated baseline loses with respect to \run{R5}, below the
-noise threshold.
-
-\begin{table}[htbp]
-\centering\small
-\caption{Class counts in the three versions of the dataset. \run{D2} is used from Task~4 on; the
-last column is the share of each class lost between \run{D} and \run{D2}.}
-\label{tab:t3}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-Class & \run{D} with port & \run{D1} no port & \run{D2} no port + dedup & Lost vs \run{D}\\
-\midrule
-Benign       & 19,240 & 19,990 & 16,888 & 12.2\%\\
-Brute Force  &  1,427 &  1,507 &  1,427 &  0.0\%\\
-DoS Hulk     &  3,868 &  4,982 &  3,868 &  0.0\%\\
-PortScan     &  4,849 &  4,999 &    285 & 94.1\%\\
-\midrule
-Total        & 29,384 & 31,478 & 22,468 & 23.5\%\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Class counts in the three versions of the dataset. D2 is used from Task 4 on; the last column is the share of each class lost between D and D2.}
+\begin{tabular}{lrrrr}\toprule
+Class & D with port & D1 no port & D2 no port + dedup & Lost vs D\\\midrule
+Benign & 19,240 & 19,990 & 16,888 & 12.2\%\\
+Brute Force & 1,427 & 1,507 & 1,427 & 0.0\%\\
+DoS Hulk & 3,868 & 4,982 & 3,868 & 0.0\%\\
+PortScan & 4,849 & 4,999 & 285 & 94.1\%\\\midrule
+Total & 29,384 & 31,478 & 22,468 & 23.5\%\\\bottomrule
 \end{tabular}
 \end{table}
 
-% ===========================================================================
+\qa{Q: Count your classes after cleaning now, and compare to before. One class shrinks dramatically when you remove the port and de-duplicate. Which one, and by how much?}{PortScan, by 94.1\%: 4,849 flows in D, 285 in D2. Benign loses 12.2\%, while DoS Hulk and Brute Force end at exactly their D counts: the extra rows that appear in D1 are duplicates that only exist once the port is removed, and deduplication removes them again.}
+
+\qa{Q: Why does that class collapse while the others barely move? What does that tell you about what the model ``knew'' about that class before you removed the port?}{Because a port scan is, by definition, the same connection attempt repeated on many different ports. With the port in the features every probe is a different flow; without it, 4,714 of the 4,999 PortScan flows become exact duplicates of one another and disappear. Brute Force and DoS Hulk barely move because their flows differ in size, duration and rate, not only in the port. What the model knew about PortScan was therefore mostly the port value itself: the class had very little intrinsic variety to learn. This is the same failure as in the counterfactual, in the opposite direction: the model relied on an input that identifies the class instead of describing it.}
+
+\qa{Q: After dropping the port, which class is now the rarest? How balanced is the data now?}{PortScan, with 285 flows (1.3\% of D2); Brute Force is now the second rarest with 1,427 (6.4\%), Benign is 75.2\% and DoS Hulk 17.2\%. The problem is more imbalanced than before in terms of the rarest class, while the biggest class has grown from 65.5\% to 75.2\% of the data. In absolute terms, validation and test contain 43 PortScan flows each: one flow moves their recall by 2.3 points, so the per-class metrics of this class are coarse (the noise threshold used for macro-F1 is set in Section~2.2).}
+
+\qa{Q: Knowing that de-duplication decimates one class once the port is gone, do you still de-duplicate? Argue your choice.}{Yes. The alternative is to keep 4,714 copies of a handful of PortScan flows, which is worse for two reasons: the model would be trained and tested on the same flows (the leakage argument of Task 1), and the class would look 17 times larger than the number of distinct behaviours it contains, so any score on it would be an artefact of counting. Deduplicating makes the task harder, but the 285 flows that remain are distinct, and \R{7} shows that the class remains detectable (validation recall 0.907). The cost of this choice is a nominal 0.024 macro-F1 that the port-free, de-duplicated baseline loses with respect to \R{5}, below the noise threshold.}
+
 \section{Task 4: The rare class}
+\textbf{Expectation.} We expected PortScan to suffer most, because after removing the port and the duplicates only 285 distinct flows are left. \R{7} retrains the Task 2C baseline on D2 with the same hyper-parameters (1$\times$64, ReLU, AdamW, 300 epochs). Validation macro-F1 falls from 0.983 to 0.959 and PortScan recall to 0.907: PortScan is the class that loses the most, as expected, but it is still detected.
 
-\textbf{Prediction (before running).} PortScan will suffer most, because after removing the port and
-the duplicates only 285 distinct flows are left. \run{R7} retrains the Task~2C baseline on \run{D2}
-with the same hyper-parameters (1$\times$64, ReLU, AdamW, 300 epochs). Validation macro-F1 falls
-from 0.983 to 0.959 and PortScan recall to 0.907: the prediction was right in direction and wrong
-in magnitude, the class is still detected.
+\qa{Q: Can you still detect the rarest class at all?}{Yes. On validation PortScan reaches precision 0.975, recall 0.907 and F1 0.940 on 43 flows, with overall accuracy 0.982 and macro-F1 0.959 (Table~6). The class is rare but not lost: its distinct flows remain different from the other traffic once the port is gone. The loss with respect to the port-aware baseline (0.983) is 0.024 macro-F1, below the noise threshold, and it sits in PortScan (F1 0.997 $\to$ 0.940) and Brute Force (0.953 $\to$ 0.935).}
 
-\qa{Can you still detect the rarest class at all?}
-Yes. On validation PortScan reaches precision 0.975, recall 0.907 and F1 0.940 on 43 flows, with
-overall accuracy 0.982 and macro-F1 0.959 (Table~\ref{tab:t4}). The class is rare but not lost: its
-distinct flows remain different from the other traffic once the port is gone. The loss with respect
-to the port-aware baseline (0.983) is 0.024 macro-F1, below the noise threshold, and it sits in
-PortScan (F1 0.997 $\to$ 0.940) and Brute Force (0.953 $\to$ 0.935).
+\qa{Q: From which partition do you compute the class weights, and why would using any other partition be wrong?}{From the training split of D2 only, with $\mathrm{weight}_c=N/(K\,n_c)$ over the 15,727 training flows: Benign 0.33, Brute Force 3.94, DoS Hulk 1.45, PortScan 19.76. Weights computed on validation or test would encode the evaluation distribution into the loss: the model would be optimised for the set used to judge it, the numbers would be optimistic, and the weights could not be reproduced on new traffic whose composition is not known.}
 
-\qa{From which partition do you compute the class weights, and why would using any other partition
-be wrong?}
-From the training split of \run{D2} only, with $\mathrm{weight}_c = N/(K\,n_c)$ over the 15,727
-training flows: Benign 0.33, Brute Force 3.94, DoS Hulk 1.45, PortScan 19.76. Weights computed on
-validation or test would encode the evaluation distribution into the loss: the model would be
-optimised for the set used to judge it, the numbers would be optimistic, and the weights could not
-be reproduced on new traffic whose composition is not known.
+\qa{Q: (After running \R{8}) Did accuracy and macro-F1 move in the same direction? For an intrusion detector that must catch rare attacks, which metric should you optimize, and why?}{Yes, both fell: accuracy 0.982 $\to$ 0.960 and macro-F1 0.959 $\to$ 0.884. What the weights bought is recall: PortScan 0.907 $\to$ 0.977, Brute Force 0.939 $\to$ 0.986, DoS Hulk 0.967 $\to$ 0.979. What they cost is precision on the rarest class: PortScan 0.975 $\to$ 0.553, i.e.\ 34 false alarms on 2,533 Benign flows instead of 1. This is the expected trade, and it does not help macro-F1, which averages precision and recall. For an intrusion detector what matters most is rare-class recall, but recall alone is maximised by flagging everything as an attack, so every model is selected on validation macro-F1, which also penalises false alarms, and the precision and recall of the rare classes are reported next to it. \R{8} shows the reason: compared with \R{7} it has the better PortScan recall and the lower macro-F1. Accuracy is dominated by Benign (75\% of the flows) and can be high while the detector misses the attacks it exists for. A missed attack and a false alarm do not have the same cost, so in practice one would pick an operating point on the precision/recall curve; with only 43 PortScan flows in validation we can describe the trade but not tune it finely.}
 
-\qa{(After running \run{R8}) Did accuracy and macro-F1 move in the same direction? For an intrusion
-detector that must catch rare attacks, which metric should you optimize, and why?}
-Yes, both fell: accuracy 0.982 $\to$ 0.960 and macro-F1 0.959 $\to$ 0.884.
-What the weights bought is recall: PortScan 0.907 $\to$ 0.977, Brute Force 0.939 $\to$ 0.986, DoS
-Hulk 0.967 $\to$ 0.979. What they cost is precision on the rarest class: PortScan 0.975 $\to$ 0.553,
-i.e.\ 34 false alarms on 2,533 Benign flows instead of 1. This is the expected trade, and it does not
-help macro-F1, which averages precision and recall. For an intrusion detector what matters most is
-rare-class \emph{recall}, but recall alone is maximised by flagging everything as an attack, so
-every model is selected on validation \emph{macro-F1}, which also penalises false alarms, and the
-precision and recall of the rare classes are reported next to it. \run{R8} shows the reason: it has the best
-PortScan recall and the worst macro-F1. Accuracy is dominated by Benign (75\% of
-the flows) and can be high while the detector misses the attacks it exists for. A missed attack and
-a false alarm do not have the same cost, so the right output is not a single number but an operating
-point chosen on the precision/recall curve; with 43 PortScan flows in validation, the trade can
-only be stated, not tuned finely.
-
-\begin{table}[htbp]
-\centering\small
-\caption{Task 4 on validation (3370 flows, 43 PortScan). \run{R7} keeps the unweighted loss,
-\run{R8} adds the balanced class weights; everything else is identical.}
-\label{tab:t4}
-\begin{tabular}{@{}lrrrrr@{}}
-\toprule
-Run & Accuracy & Macro-F1 & PortScan P / R / F1 & Brute Force F1 & Benign recall\\
-\midrule
-\run{R7} unweighted & 0.982 & 0.959 & 0.975 / 0.907 / 0.940 & 0.935 & 0.990\\
-\run{R8} weighted   & 0.960 & 0.884 & 0.553 / 0.977 / 0.706 & 0.904 & 0.953\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Task 4 on validation (3370 flows, 43 PortScan). \R{7} keeps the unweighted loss, \R{8} adds the balanced class weights; everything else is identical.}
+\begin{tabular}{lccccc}\toprule
+Run & Accuracy & Macro-F1 & PortScan P / R / F1 & Brute Force F1 & Benign recall\\\midrule
+\R{7} unweighted & 0.982 & 0.959 & 0.975 / 0.907 / 0.940 & 0.935 & 0.990\\
+\R{8} weighted & 0.960 & 0.884 & 0.553 / 0.977 / 0.706 & 0.904 & 0.953\\\bottomrule
 \end{tabular}
 \end{table}
 
-% ===========================================================================
 \section{Task 5: Varying the hyper-parameters}
+\textbf{Budget.} 10 runs: 3 for depth (5A), 3 for batch size (5B), 4 for optimizer and learning rate (5C). Every run is one change from a stated parent; the hypotheses are in Appendix A.
 
-\textbf{Budget.} 10 runs: 3 for depth (5A), 3 for batch size (5B), 4 for optimizer and learning
-rate (5C). Every run is one change from a stated parent, and every hypothesis was written before
-running (Appendix~A).
-
-\textbf{Parent of Tasks 5 and 6.} \run{R9} to \run{R19} start from the weighted \run{R8}, the model
-Task~4 ends with, because the weights give the best rare-class recall (PortScan 0.977 against 0.907).
-By the selection criterion of this report, validation macro-F1, \run{R7} would be the better parent:
-\run{R8} is 0.075 below it (0.884 against 0.959). This is a limitation of the design, and it is not
-hidden: every run of Task~5 inherits the weights of \run{R8}, so when a Task~5 model stays below
-\run{R7} the runs cannot say how much of the gap is the architecture and how much is the loss. \run{R8}
-is kept because it is the model the lab carries forward from Task~4, and the Task~5 runs are compared
-with each other (one change at a time) rather than with \run{R7}.
+\textbf{Parent of Tasks 5 and 6.} \R{9} to \R{19} start from the weighted \R{8}, the model Task 4 ends with, because the weights give the best rare-class recall (PortScan 0.977 against 0.907). By the selection criterion of this report, validation macro-F1, \R{7} would be the better parent: \R{8} is 0.075 below it (0.884 against 0.959). This is a limitation of the design: every run of Task 5 inherits the weights of \R{8}, so when a Task 5 model stays below \R{7} the runs cannot say how much of the gap is the architecture and how much is the loss. \R{8} is kept because it is the model the lab carries forward from Task 4, and the Task 5 runs are compared with each other (one change at a time) rather than with \R{7}.
 
 \subsection{5A: Depth}
-Three configurations were chosen instead of a grid: (64,32) adds one layer to the baseline,
-(64,32,16) adds a narrower third layer, and (128,64,32) widens that three-layer network, so depth
-and width are measured separately. All three keep the balanced loss and 300 epochs of \run{R8}.
+Three configurations were chosen instead of a grid: (64,32) adds one layer to the baseline, (64,32,16) adds a narrower third layer, and (128,64,32) widens that three-layer network, so depth and width are measured separately. All three keep the balanced loss and 300 epochs of \R{8}.
 
-\qa{Does depth help on this problem? If a single-hidden-layer baseline stays competitive, what does
-that suggest about the complexity of this task?}
-Not measurably. With the weights fixed, the second layer gives +0.017 (0.884 $\to$ 0.901), the
-third $-$0.004 (0.897), and the wider (128,64,32) reaches 0.925 (+0.028 over the three-layer
-(64,32,16) and +0.041 over the single layer, Table~\ref{tab:t5}). All these differences are below the
-noise threshold, so it cannot be said that depth or width helps. What can be said is that none of
-the configurations reaches the \emph{unweighted} single-layer baseline of Task~4 (0.959), and that the gap
-between the two baselines (0.075) is larger than anything the architecture adds: the loss function
-matters more than depth. This suggests a low-dimensional, largely separable task in which a single
-hidden layer already has enough capacity, and where the remaining errors come from the overlap
-between classes rather than from missing interactions. That comparison with \run{R7} is however
-confounded, because every run here keeps the weighted loss; a clean test would train the same
-architecture from \run{R7}, which was not done.
+\qa{Q: Does depth help on this problem? If a single-hidden-layer baseline stays competitive, what does that suggest about the complexity of this task?}{Not measurably. With the weights fixed, the second layer gives +0.017 (0.884 $\to$ 0.901), the third $-$0.004 (0.897), and the wider (128,64,32) reaches 0.925 (+0.028 over the three-layer (64,32,16) and +0.041 over the single layer, Table~7). All these differences are below the noise threshold, so it cannot be said that depth or width helps. What can be said is that none of the configurations reaches the unweighted single-layer baseline of Task 4 (0.959), and that the gap between the two baselines (0.075) is larger than anything the architecture adds: the loss function matters more than depth. This suggests a low-dimensional, largely separable task where one hidden layer already has enough capacity, and where the remaining errors come from the overlap between classes rather than from missing interactions. The comparison with \R{7} is confounded, however: every run here keeps the weighted loss, and a clean test would train the same architecture from \R{7}, which we did not do.}
 
 \subsection{5B: Batch size}
 The two extremes are bracketed with 16, 128 and 1024, all on the 1$\times$64 weighted baseline.
 
-\qa{Report validation results and training time, and explain both.}
-At batch 16 the model is by far the slowest: 37.7 s for 60 epochs, 0.63 s per epoch, because each
-epoch contains 983 weight updates instead of 123 or 16. Batch 128 takes 12.2 s (109 epochs, 0.11 s
-per epoch) and batch 1024 15.8 s (300 epochs, 0.053 s per epoch) (Table~\ref{tab:t5}). The largest
-batch has the cheapest epochs but needs almost three times as many of them, so overall it is slower
-than batch 128. In validation macro-F1 batch 16 is nominally ahead (0.899 against 0.868 and 0.866),
-but the gaps (0.031 and 0.033) are below the noise threshold, so it is not claimed that small batches
-generalise better; only the ordering of the times is solid. With 15,727 training flows, batch 1024
-sees only $\sim$4,800 updates in 300 epochs against $\sim$59,000 for batch 16, so part of any gap is
-an optimization budget, not the batch size itself. Times are wall-clock seconds on one GPU and
-depend on the machine load.
+\qa{Q: Report validation results and training time, and explain both.}{At batch 16 the model is by far the slowest: 37.7 s for 60 epochs, 0.63 s per epoch, because each epoch contains 983 weight updates instead of 123 or 16. Batch 128 takes 12.2 s (109 epochs, 0.11 s per epoch) and batch 1024 15.8 s (300 epochs, 0.053 s per epoch) (Table~7). The largest batch has the cheapest epochs but needs almost three times as many of them, so overall it is slower than batch 128. In validation macro-F1 batch 16 is nominally ahead (0.899 against 0.868 and 0.866), but the gaps (0.031 and 0.033) are below the noise threshold, so it is not claimed that small batches generalise better; only the ordering of the times is solid. With 15,727 training flows, batch 1024 sees only $\sim$4,800 updates in 300 epochs against $\sim$59,000 for batch 16, so part of any gap is an optimization budget, not the batch size itself. Times are wall-clock seconds on one GPU and depend on the machine load.}
 
 \subsection{5C: Optimizer vs.\ learning rate}
-Four runs on the same 1$\times$64 weighted model: SGD at 0.01, SGD at 0.1, SGD with momentum 0.9 at
-0.01, and AdamW at $5\cdot10^{-3}$. All of them use the same weight decay 0.01.
+Four runs on the same 1$\times$64 weighted model: SGD at 0.01, SGD at 0.1, SGD with momentum 0.9 at 0.01, and AdamW at $5\cdot10^{-3}$. All of them use the same weight decay 0.01.
 
-\qa{What did you find: does the optimizer or the learning rate dominate on this data?}
-The optimizer family sets the level; inside a family the learning-rate effects are below the noise
-threshold. Inside SGD, multiplying the learning rate by 10 moves macro-F1 from 0.787 to 0.817
-(+0.030) and the run from 130 to 27 epochs: the gain is noise, only the number of epochs is a solid
-effect. Momentum 0.9 at the same learning rate gives 0.781 ($-$0.006), also noise. Raising the AdamW
-learning rate from $5\cdot10^{-4}$ (\run{R8}) to $5\cdot10^{-3}$ (\run{R18}) moves macro-F1 by +0.013,
-noise as well. Between families, AdamW at the same weight decay reaches 0.897, +0.080 over the best
-SGD run (\run{R16}), the only difference of this section above the threshold. Two caveats. The
-comparison between AdamW and SGD changes the optimizer and the learning rate together, because each
-family was run at its own learning rates, so the runs cannot attribute the gap to either. And weight
-decay is not the same operation in the two optimizers: AdamW applies it directly to the weights,
-while in SGD it is an L2 term added to the gradient. A possible reason for the low SGD scores (0.78 to
-0.82) is therefore that SGD cannot afford a weight decay of 0.01 at these learning rates, but this is
-an untested hypothesis: no SGD run uses weight decay 0.
+\qa{Q: What did you find: does the optimizer or the learning rate dominate on this data?}{The optimizer family sets the level; inside a family the learning-rate effects are below the noise threshold. Inside SGD, multiplying the learning rate by 10 moves macro-F1 from 0.787 to 0.817 (+0.030) and the run from 130 to 27 epochs: the gain is noise, only the number of epochs is a solid effect. Momentum 0.9 at the same learning rate gives 0.781 ($-$0.006), also noise. Raising the AdamW learning rate from $5\cdot10^{-4}$ (\R{8}) to $5\cdot10^{-3}$ (\R{18}) moves macro-F1 by +0.013, noise as well. Between families, AdamW at the same weight decay reaches 0.897, +0.080 over the best SGD run (\R{16}), the only difference of this section above the threshold. Two caveats. The comparison between AdamW and SGD changes the optimizer and the learning rate together, because each family was run at its own learning rates, so the runs cannot attribute the gap to either. And weight decay is not the same operation in the two optimizers: AdamW applies it directly to the weights, while in SGD it is an L2 term added to the gradient. This may explain the low SGD scores (0.78 to 0.82), but we did not test it: we did not run SGD with weight decay 0.}
 
 \subsection{5D: Verdict}
-\qa{Did the added complexity beat the simple baseline? Was it worth the runs it cost?}
-No. On test (Table~\ref{tab:5d}) the simple port-free baseline \run{R7} reaches macro-F1 0.957 and
-accuracy 0.980, the best Task~5 model \run{R11} 0.928 and 0.966, and the weighted baseline \run{R8},
-which Task~5 inherits, 0.871 and 0.952. \run{R11} is 0.029 below \run{R7}, within noise, and \run{R8}
-is 0.086 below it, above the threshold. The first gap cannot be assigned: \run{R11} keeps the weighted
-loss of \run{R8}, and the loss alone is worth more than anything the architecture adds, so the runs do
-not separate the two. Inside Task~5 the differences between architectures are below the threshold, and
-\run{R11} finds PortScan more often than \run{R7} (recall 0.977 vs 0.884) only by accepting many more
-false alarms (precision 0.808 vs 0.974) and a worse Brute Force F1 (0.895 vs 0.949). Ten runs of
-Task~5 produced no model better than the 1$\times$64 network of Task~4 beyond noise: the architecture
-was not the bottleneck, and the runs were not worth it beyond what they showed about depth, batch
-size and optimizers.
+\qa{Q: Did the added complexity beat the simple baseline? Was it worth the runs it cost?}{No. On test (Table~8) the simple port-free baseline \R{7} reaches macro-F1 0.957 and accuracy 0.980, the best Task 5 model \R{11} 0.928 and 0.966, and the weighted baseline \R{8}, which Task 5 inherits, 0.871 and 0.952. \R{11} is 0.029 below \R{7}, within noise, and \R{8} is 0.086 below it, above the threshold. We cannot say what causes the first gap: \R{11} keeps the weighted loss of \R{8}, so the runs do not separate architecture from loss. Inside Task 5 the differences between architectures are below the threshold, and \R{11} finds PortScan more often than \R{7} (recall 0.977 vs 0.884) only by accepting many more false alarms (precision 0.808 vs 0.974) and a worse Brute Force F1 (0.895 vs 0.949). Ten runs of Task 5 produced no model better than the 1$\times$64 network of Task 4 beyond noise: the architecture was not the bottleneck, and the runs were useful only for what they showed about depth, batch size and optimizers.}
 
-\begin{table}[htbp]
-\centering\small
-\caption{Task 5 on validation (3370 flows). \run{R9} to \run{R18} use the balanced loss and 300 epochs;
-5B and 5C start from the 1$\times$64 weighted baseline \run{R8}. Times are wall-clock seconds for the
-whole run on the same GPU.}
-\label{tab:t5}
-\begin{tabular}{@{}llrrrr@{}}
-\toprule
-Run & Change & Macro-F1 & Accuracy & Best epoch & Time (s)\\
-\midrule
-\run{R9}  & 5A: hidden (64,32)          & 0.901 & 0.963 &  32/42  &  9.2\\
-\run{R10} & 5A: hidden (64,32,16)       & 0.897 & 0.962 &  33/43  & 11.4\\
-\run{R11} & 5A: hidden (128,64,32)      & 0.925 & 0.969 &  22/32  &  7.7\\
-\midrule
-\run{R12} & 5B: batch 16                & 0.899 & 0.965 &  50/60  & 37.7\\
-\run{R14} & 5B: batch 128               & 0.868 & 0.957 &  99/109 & 12.2\\
-\run{R13} & 5B: batch 1024              & 0.866 & 0.954 & 293/300 & 15.8\\
-\midrule
-\run{R15} & 5C: SGD lr 0.01             & 0.787 & 0.906 & 120/130 & 22.8\\
-\run{R16} & 5C: SGD lr 0.1              & 0.817 & 0.920 &  17/27  &  5.4\\
-\run{R17} & 5C: SGD + momentum, lr 0.01 & 0.781 & 0.905 &  60/70  & 12.4\\
-\run{R18} & 5C: AdamW lr $5\cdot10^{-3}$  & 0.897 & 0.964 &  21/31  &  6.0\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Task 5 on validation (3370 flows). \R{9} to \R{18} use the balanced loss and 300 epochs; 5B and 5C start from the 1$\times$64 weighted baseline \R{8}. Times are wall-clock seconds for the whole run on the same GPU.}
+\begin{tabular}{llcccc}\toprule
+Run & Change & Macro-F1 & Accuracy & Best epoch & Time (s)\\\midrule
+\R{9} & 5A: hidden (64,32) & 0.901 & 0.963 & 32/42 & 9.2\\
+\R{10} & 5A: hidden (64,32,16) & 0.897 & 0.962 & 33/43 & 11.4\\
+\R{11} & 5A: hidden (128,64,32) & 0.925 & 0.969 & 22/32 & 7.7\\\midrule
+\R{12} & 5B: batch 16 & 0.899 & 0.965 & 50/60 & 37.7\\
+\R{14} & 5B: batch 128 & 0.868 & 0.957 & 99/109 & 12.2\\
+\R{13} & 5B: batch 1024 & 0.866 & 0.954 & 293/300 & 15.8\\\midrule
+\R{15} & 5C: SGD lr 0.01 & 0.787 & 0.906 & 120/130 & 22.8\\
+\R{16} & 5C: SGD lr 0.1 & 0.817 & 0.920 & 17/27 & 5.4\\
+\R{17} & 5C: SGD + momentum, lr 0.01 & 0.781 & 0.905 & 60/70 & 12.4\\
+\R{18} & 5C: AdamW lr $5\cdot10^{-3}$ & 0.897 & 0.964 & 21/31 & 6.0\\\bottomrule
 \end{tabular}
 \end{table}
 
-\begin{table}[htbp]
-\centering\small
-\caption{Task 5D: the test-set comparison (3371 flows) between the simple port-free baseline, the
-best Task~5 model (\run{R11}) and the weighted baseline of Task~4 (\run{R8}). The test set is used
-once, for this verdict.}
-\label{tab:5d}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-Model & Macro-F1 & Accuracy & PortScan P / R & Brute Force F1\\
-\midrule
-\run{R7} 1$\times$64, unweighted (baseline) & \textbf{0.957} & \textbf{0.980} & 0.974 / 0.884 & 0.949\\
-\run{R11} (128,64,32), weighted             & 0.928 & 0.966 & 0.808 / 0.977 & 0.895\\
-\run{R8} 1$\times$64, weighted               & 0.871 & 0.952 & 0.532 / 0.977 & 0.889\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Task 5D: the test-set comparison (3371 flows) between the simple port-free baseline, the best Task 5 model (\R{11}) and the weighted baseline of Task 4 (\R{8}). The test set is used for this verdict only; none of these runs was chosen on it.}
+\begin{tabular}{lcccc}\toprule
+Model & Macro-F1 & Accuracy & PortScan P / R & Brute Force F1\\\midrule
+\R{7} 1$\times$64, unweighted (baseline) & \textbf{0.957} & \textbf{0.980} & 0.974 / 0.884 & 0.949\\
+\R{11} (128,64,32), weighted & 0.928 & 0.966 & 0.808 / 0.977 & 0.895\\
+\R{8} 1$\times$64, weighted & 0.871 & 0.952 & 0.532 / 0.977 & 0.889\\\bottomrule
 \end{tabular}
 \end{table}
 
-% ===========================================================================
 \section{Task 6: Optimizations}
+\textbf{Setup (\R{19}).} Five hidden layers of 256-128-64-32-16 units, ReLU, class-weighted cross-entropy (balanced weights from the training split, as in \R{8}), AdamW $5\cdot10^{-4}$ with weight decay 0, batch 128, 200 epochs, no regularization and no early stopping, so the model evaluated is the one of epoch 200. With respect to \R{8} it changes the architecture, the batch size, the weight decay and the stopping rule at once, as the lab prescribes, so a comparison with \R{8} cannot isolate any one of them. \textbf{Expectation.} The capacity is far larger than the task, so we expected the training loss to keep falling while the validation loss flattened after a few dozen epochs.
 
-\textbf{Setup (\run{R19}).} Five hidden layers of 256-128-64-32-16 units, ReLU, class-weighted
-cross-entropy (balanced weights from the training split, as in \run{R8}), AdamW $5\cdot10^{-4}$ with
-weight decay 0, batch 128, 200 epochs, no regularization and no early stopping, so the model
-evaluated is the one of epoch 200. With respect to \run{R8} it changes the architecture, the batch
-size, the weight decay and the stopping rule at once, as the lab prescribes, so a comparison with
-\run{R8} cannot isolate any one of them.
-\textbf{Prediction (before running).} The capacity is far larger than the task: the training loss
-will keep falling while the validation loss flattens after a few dozen epochs.
+\qa{Q: Is it overfitting? Show exactly where you see it in the curves.}{Yes, mildly. Up to epoch $\sim$45 the training and validation losses fall together; the minimum of the weighted validation loss is at epoch 44 (0.077). After that the training loss keeps falling to $\sim$0.03 while the validation loss climbs steadily to $\sim$0.18 at epoch 200 (Figure~7): the hypothesis that it would flatten was wrong, it rises, and the last 150 epochs only make the model fit the training flows. The classification metric stays flat (the final model, at epoch 200, scores 0.951), but the per-class table shows where the memorisation is: PortScan recall is 1.000 on training and 0.953 on validation, so the network memorises a few rare flows rather than the whole dataset. One caveat was checked: the curves use the weighted criterion of fit, while the table of \texttt{eval\_split} is unweighted. On the final model the unweighted loss is 0.058 on training and 0.072 on validation (gap 0.014), against a weighted validation loss of 0.177 at the same epoch. The two scales are not comparable, and 0.072 is an unweighted final value, not the minimum of the curve. The weighted loss grows in a way that is consistent with the rare classes it weights being the ones that are memorised.}
 
-\qa{Is it overfitting? Show exactly where you see it in the curves.}
-Yes, mildly, and the curves show where. Up to epoch $\sim$45 the training and validation losses fall
-together; the minimum of the weighted validation loss is at epoch 44 (0.077). After that the training
-loss keeps falling to $\sim$0.03 while the validation loss climbs steadily to $\sim$0.18 at epoch 200
-(Figure~\ref{fig:6a}): the hypothesis that it would flatten was wrong, it rises, and the last 150
-epochs only make the model fit the training flows. The classification metric stays flat (the final
-model, at epoch 200, scores 0.951), but the per-class table shows where the memorisation is:
-PortScan recall is 1.000 on training and 0.953 on validation, so the network memorises a few rare
-flows rather than the whole dataset. One caveat was checked: the curves use the weighted criterion of
-\texttt{fit}, while the table of \texttt{eval\_split} is unweighted. On the final model the unweighted
-loss is 0.058 on training and 0.072 on validation (gap 0.014), against a weighted validation loss of
-0.177 at the same epoch. The two scales are not comparable, and 0.072 is an unweighted final value,
-not the minimum of the curve. The weighted loss grows in a way that is consistent with the rare
-classes it weights being the ones that are memorised.
-
-\begin{figure}[htbp]
-\centering
-\includegraphics[width=0.90\textwidth]{figures/r19_curves.png}
-\caption{\run{R19}: weighted training and validation loss (left) and validation macro-F1 (right).
-The dashed line marks the minimum of the validation loss (epoch 44, 0.077). The validation loss then
-rises to $\sim$0.18 while the training loss keeps falling to $\sim$0.03: the overfitting starts there.
-The macro-F1 jumps by several points between consecutive epochs.}
-\label{fig:6a}
+\begin{figure}[!t]\centering
+\includegraphics[width=0.88\linewidth]{img/f-006.png}
+\caption{\R{19}: weighted training and validation loss (left) and validation macro-F1 (right). The dashed line marks the minimum of the validation loss (epoch 44, 0.077). The validation loss then rises to $\sim$0.18 while the training loss keeps falling to $\sim$0.03: the overfitting starts there. The macro-F1 jumps by several points between consecutive epochs.}
 \end{figure}
 
-\textbf{Optimising it.} One change per run, simplest first (Table~\ref{tab:t6}): early stopping
-(\run{R20}), then weight decay on top of it (\run{R21}), then dropout (\run{R22}), then batch
-normalization (\run{R23}); finally, the other half of the first countermeasure, a much smaller
-network (\run{R24}, 1$\times$64, same protocol).
+\textbf{Optimising it.} One change per run, simplest first (Table~9): early stopping (\R{20}), then weight decay on top of it (\R{21}), then dropout (\R{22}), then batch normalization (\R{23}); finally, a much smaller network (\R{24}, 1$\times$64, same protocol).
 
-\qa{Which change helped the most for the least effort?}
-None of the changes improves validation macro-F1 over the unregularized \run{R19} (0.951): early
-stopping gives 0.919 ($-$0.032), weight decay 0.921, dropout 0.923 and batch normalization 0.907, and
-all of them are within the noise threshold of \run{R19} and of each other. The cheapest is early
-stopping: it cuts the run from 200 to 25 epochs (4.0 s instead of 33.0 s) for a nominal cost of
-0.032 that is not distinguishable from noise. On top of it, weight decay adds +0.002, dropout 0.24
-a further +0.002 (0.923, the best nominal score of the regularized runs, 9.1 s) and batch
-normalization $-$0.016, which is what was predicted for such a small network; all are noise. The
-one-layer network \run{R24} reaches 0.923 ($-$0.028 from \run{R19}, also noise), so capacity does not
-separate the runs either. The regularizers cannot be ranked: early stopping is the choice if cost
-matters, and otherwise the unregularized \run{R19} is nominally the best.
+\qa{Q: Which change helped the most for the least effort?}{None of the changes improves validation macro-F1 over the unregularized \R{19} (0.951): early stopping gives 0.919 ($-$0.032), weight decay 0.921, dropout 0.923 and batch normalization 0.907, and all of them are within the noise threshold of \R{19} and of each other. The cheapest is early stopping: it cuts the run from 200 to 25 epochs (4.0 s instead of 33.0 s) for a nominal cost of 0.032 that is not distinguishable from noise. On top of it, weight decay adds +0.002, dropout 0.24 a further +0.002 (0.923, the best nominal score of the regularized runs, 9.1 s) and batch normalization $-$0.016; all are noise. The one-layer network \R{24} reaches 0.923 ($-$0.028 from \R{19}, also noise), so capacity does not separate the runs either. The regularizers cannot be ranked: early stopping is the choice if cost matters, and otherwise the unregularized \R{19} is nominally the best.}
 
-\qa{In the end, did the big network, even with regularization, do better on the test set than your
-simple port-free baseline from Task 4?}
-No better beyond noise (Table~\ref{tab:test6}). On test the baseline \run{R7} reaches 0.957
-macro-F1 and 0.980 accuracy. The unregularized five-layer network \run{R19}, the best Task~6 model on
-validation, reaches 0.964 / 0.981 (+0.007, noise). The regularized \run{R22} reaches 0.929 / 0.964 and
-the small \run{R24} 0.924 / 0.966, both nominally below \run{R7} (0.028 and 0.033), also within noise.
-Against the weighted baseline \run{R8} (0.871 / 0.952), which is what Task~4 ends with after the
-reweighting, all three are above the threshold: \run{R19} +0.093, \run{R22} +0.058 and \run{R24}
-+0.053. The weighted loss had cost 0.086, and the Task~6 networks recover it, but not through
-regularization: \run{R24} has no regularizer and recovers as much as \run{R22}, and \run{R19}, which
-has none either, recovers all of it. What \run{R19} and \run{R24} change with respect to \run{R8} is
-the protocol (batch 128, weight decay 0, no early stopping, 200 epochs); the runs do not say which
-of the four matters, and for \run{R24} it cannot be the capacity, which is the same as \run{R8}'s.
-Per class, \run{R22} finds PortScan more often (recall 1.000 vs 0.884) but with more false alarms
-(precision 0.827 vs 0.974) and is slightly worse on Brute Force (F1 0.882 vs 0.949), while \run{R19}
-reaches PortScan precision and recall 0.915 and 1.000 and Brute Force F1 0.943. The simple 1$\times$64
-unweighted network is therefore as good as any model of the lab, and it is the one that would be
-kept.
+\qa{Q: In the end, did the big network, even with regularization, do better on the test set than your simple port-free baseline from Task 4?}{No better beyond noise (Table~10). On test the baseline \R{7} reaches 0.957 macro-F1 and 0.980 accuracy. The unregularized five-layer network \R{19}, the best Task 6 model on validation, reaches 0.964 / 0.981 (+0.007, noise). The regularized \R{22} reaches 0.929 / 0.964 and the small \R{24} 0.924 / 0.966, both nominally below \R{7} (0.028 and 0.033), also within noise. Against the weighted baseline \R{8} (0.871 / 0.952), which is what Task 4 ends with after the reweighting, all three are above the threshold: \R{19} +0.093, \R{22} +0.058 and \R{24} +0.053. The weighted loss had cost 0.086, and the Task 6 networks recover it, but not through regularization: \R{24} has no regularizer and recovers as much as \R{22}, and \R{19}, which has none either, recovers all of it. What \R{19} and \R{24} change with respect to \R{8} is the protocol (batch 128, weight decay 0, no early stopping, 200 epochs); the runs do not say which of the four matters, and for \R{24} it cannot be the capacity, which is the same as \R{8}'s. Per class, \R{22} finds PortScan more often (recall 1.000 vs 0.884) but with more false alarms (precision 0.827 vs 0.974) and is slightly worse on Brute Force (F1 0.882 vs 0.949), while \R{19} reaches PortScan precision and recall 0.915 and 1.000 and Brute Force F1 0.943. The simple 1$\times$64 unweighted network is therefore as good as any model of the lab, and it is the one that would be kept.}
 
-\qa{Final reflection: looking across the whole logbook, which decisions gave you the most performance
-per unit of effort?}
-The data decisions, not the models. \texttt{log1p}+\texttt{StandardScaler} is worth 0.062 macro-F1
-(\run{R2} 0.921 $\to$ \run{R1} 0.983) for a few lines of code, and no architecture change came
-close: the five-layer network of Task~6 is 0.008 below the unweighted single layer of Task~4 on
-validation (0.951 against 0.959), less than the noise threshold. Stratification does not change the
-mean score, but it removes a several-point swing in the share of a class that has 43 flows in test.
-Removing the port moved macro-F1 by $-$0.024, below the noise threshold, and it removed a shortcut
-that was worth all of Brute Force recall (1.000 $\to$ 0.000 when only the port changed) and it is the decision that makes the rest of
-the lab meaningful. Class weights bought rare-class recall (PortScan 0.907 $\to$ 0.977) at the price of
-macro-F1 (0.959 $\to$ 0.884), a trade to decide with the deployment cost, not a free gain. The cheapest
-run of Task~6 was early stopping: 25 epochs instead of 200, at a nominal cost of 0.032 of validation
-macro-F1 that is below the noise threshold.
+\qa{Q: Final reflection: looking across the whole logbook, which decisions gave you the most performance per unit of effort?}{The data decisions, not the models. log1p+StandardScaler is worth 0.062 macro-F1 (\R{2} 0.921 $\to$ \R{1} 0.983) for a few lines of code, and no architecture change came close: the five-layer network of Task 6 is 0.008 below the unweighted single layer of Task 4 on validation (0.951 against 0.959), less than the noise threshold. Stratification costs nothing and keeps the share of Brute Force within 0.01 points across the three sets, instead of moving it between 4.45\% and 4.97\%. Removing the port moved macro-F1 by $-$0.024, below the noise threshold, and it removed a shortcut that was worth all of Brute Force recall (1.000 $\to$ 0.000 when only the port changed): it is the decision that makes the rest of the lab meaningful. Class weights bought rare-class recall (PortScan 0.907 $\to$ 0.977) at the price of macro-F1 (0.959 $\to$ 0.884), a trade to decide with the deployment cost, not a free gain. The cheapest run of Task 6 was early stopping: 25 epochs instead of 200, at a nominal cost of 0.032 of validation macro-F1 that is below the noise threshold.}
 
-\begin{table}[htbp]
-\centering\small
-\caption{Task 6 on validation (3370 flows). \run{R19} is the unregularized reference; each following
-run changes one thing from the previous one, except \run{R24}, which starts from \run{R19}. For
-\run{R19} the best epoch is the minimum of the validation loss, but the evaluated weights are those of
-epoch 200. Times are wall-clock seconds.}
-\label{tab:t6}
-\begin{tabular}{@{}llrrrr@{}}
-\toprule
-Run & Change & Macro-F1 & Accuracy & Best epoch & Time (s)\\
-\midrule
-\run{R19} & 5 layers, no regularization, 200 epochs & 0.951 & 0.979 &  44/200 &  33.0\\
-\run{R20} & + early stopping (patience 10)          & 0.919 & 0.965 &  15/25  &   4.0\\
-\run{R21} & + weight decay 0.01                     & 0.921 & 0.967 &  15/25  &   4.4\\
-\run{R22} & + dropout 0.24                          & 0.923 & 0.969 &  42/52  &   9.1\\
-\run{R23} & + batch normalization                   & 0.907 & 0.964 &  32/42  &  10.8\\
-\run{R24} & 1$\times$64, no regularization          & 0.923 & 0.970 & 117/200 &  23.7\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Task 6 on validation (3370 flows). \R{19} is the unregularized reference; each following run changes one thing from the previous one, except \R{24}, which starts from \R{19} and uses the same protocol, so its evaluated weights are also those of epoch 200. For \R{19} the best epoch is the minimum of the validation loss, but the evaluated weights are those of epoch 200. Times are wall-clock seconds.}
+\begin{tabular}{llcccc}\toprule
+Run & Change & Macro-F1 & Accuracy & Best epoch & Time (s)\\\midrule
+\R{19} & 5 layers, no regularization, 200 epochs & 0.951 & 0.979 & 44/200 & 33.0\\
+\R{20} & + early stopping (patience 10) & 0.919 & 0.965 & 15/25 & 4.0\\
+\R{21} & + weight decay 0.01 & 0.921 & 0.967 & 15/25 & 4.4\\
+\R{22} & + dropout 0.24 & 0.923 & 0.969 & 42/52 & 9.1\\
+\R{23} & + batch normalization & 0.907 & 0.964 & 32/42 & 10.8\\
+\R{24} & 1$\times$64, no regularization & 0.923 & 0.970 & 117/200 & 23.7\\\bottomrule
 \end{tabular}
 \end{table}
 
-\begin{table}[htbp]
-\centering\small
-\caption{Task 6 verdict on the test set (3371 flows): the Task~4 baselines against the unregularized
-five-layer network (best on validation), the regularized one and the small one-layer network.}
-\label{tab:test6}
-\begin{tabular}{@{}lrrrr@{}}
-\toprule
-Model & Macro-F1 & Accuracy & PortScan P / R & Brute Force F1\\
-\midrule
-\run{R7} 1$\times$64, unweighted (Task~4 baseline) & 0.957 & 0.980 & 0.974 / 0.884 & 0.949\\
-\run{R8} 1$\times$64, weighted                      & 0.871 & 0.952 & 0.532 / 0.977 & 0.889\\
-\run{R19} 5-layer, no regularization               & \textbf{0.964} & \textbf{0.981} & 0.915 / 1.000 & 0.943\\
-\run{R22} 5-layer + early stopping + weight decay + dropout & 0.929 & 0.964 & 0.827 / 1.000 & 0.882\\
-\run{R24} 1$\times$64, no regularization            & 0.924 & 0.966 & 0.768 / 1.000 & 0.893\\
-\bottomrule
+\begin{table}[h]\centering\small
+\caption{Task 6 verdict on the test set (3371 flows): the Task 4 baselines against the unregularized five-layer network (best on validation), the regularized one and the small one-layer network.}
+\begin{tabular}{lcccc}\toprule
+Model & Macro-F1 & Accuracy & PortScan P / R & Brute Force F1\\\midrule
+\R{7} 1$\times$64, unweighted (Task 4 baseline) & 0.957 & 0.980 & 0.974 / 0.884 & 0.949\\
+\R{8} 1$\times$64, weighted & 0.871 & 0.952 & 0.532 / 0.977 & 0.889\\
+\R{19} 5-layer, no regularization & 0.964 & 0.981 & 0.915 / 1.000 & 0.943\\
+\R{22} 5-layer + early stopping + weight decay + dropout & 0.929 & 0.964 & 0.827 / 1.000 & 0.882\\
+\R{24} 1$\times$64, no regularization & 0.924 & 0.966 & 0.768 / 1.000 & 0.893\\\bottomrule
 \end{tabular}
 \end{table}
 
-% ===========================================================================
 \clearpage
 \appendix
 \section{Experiment logbook}
-
-One row per run that trains a model; preprocessing and data-analysis decisions are in
-Section~\ref{sec:task1} and in the notebook. Each run changes one element with respect to the run
-given in brackets. Validation is the split used to choose every model; the test set appears only in
-5D and in the final Task~6 verdict. The run identifiers match the variables \texttt{r1} to \texttt{r24} of the notebook.
-Budget: 24 runs in total, of which 10 in Task~5 and 6 in Task~6.
+One row per run that trains a model; preprocessing and data-analysis decisions are in Section 1 and in the notebook. Each run changes one element with respect to the run given in brackets. Validation is the split used to choose every model; the test set appears only in 2C, in the Task 3 counterfactual, in 5D and in the final Task 6 verdict. The run identifiers match the variables \texttt{r1} to \texttt{r24} of the notebook. Budget: 24 runs, of which 10 in Task 5 and 6 in Task 6.
 
 {\scriptsize
 \setlength{\tabcolsep}{3pt}
-\renewcommand{\arraystretch}{1.15}
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{0.75cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{3.8cm}@{}}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.07\linewidth}>{\raggedright\arraybackslash}p{0.04\linewidth}>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.13\linewidth}>{\raggedright\arraybackslash}p{0.3\linewidth}@{}}
 \toprule
-Run & Task & Change & Hypothesis before running & Key result (val) & Conclusion\\
-\midrule
-\endfirsthead
-\toprule
-Run & Task & Change & Hypothesis before running & Key result (val) & Conclusion\\
-\midrule
-\endhead
+\textbf{Run} & \textbf{Task} & \textbf{Change} & \textbf{Hypothesis before running} & \textbf{Key result (val)} & \textbf{Conclusion}\\\midrule\endhead
+\R{1} & 2A & First baseline: 1 hidden layer of 64 units, ReLU, AdamW 5e-4, batch 64, $\le$ 100 epochs, early stopping. & Brute Force is the hardest class, with the lowest recall: it is 4.8\% of the data and the loss has no class weights, so the network should favour the majority class. & macro-F1 0.983, acc 0.992, best epoch 96/100 & Confirmed only in part: Brute Force has the lowest F1 (0.953) but a recall of 0.995, so rarity does not cost recall; the low F1 comes from precision. The model can exploit port 80.\\[3pt]
+\R{2} (\la\R{1}) & 2B & S1: train on raw, unscaled features; everything else as 2A. & Features span 1e0 to 1e9, so the gradient is badly conditioned: slower, noisier descent and a worse plateau. & macro-F1 0.921, acc 0.953, best epoch 46/56, BF-F1 0.846 & Confirmed: validation macro-F1 falls from 0.983 to 0.921 ($-$0.062). It is the least harmful of the three failures, because AdamW adapts the step per parameter, yet the loss stays in the thousands and the F1 swings between epochs: scaling is still the first fundamental to fix.\\[3pt]
+\R{3} (\la\R{1}) & 2B & S2: learning rate 5e-4 \ra\ 0.5 (1000$\times$). & The steps will overshoot the minimum: the loss oscillates, never settles and early stopping fires after a few epochs. & macro-F1 0.910, acc 0.953, best epoch 5/15, BF-F1 0.770 & Confirmed: the best epoch is 5 and the run stops after $\sim$15 epochs. Macro-F1 0.910 ($-$0.073) is nominally above S3's, but the gaps among S1, S2 and S3 are below the noise threshold: their ranking is not established. BF recall 0.836 as in \R{2}, \R{4} and \R{6} (the same 35 flows are missed).\\[3pt]
+\R{4} (\la\R{1}) & 2B & S3: learning rate 5e-4 \ra\ 5e-6 (100$\times$ smaller). & The loss will fall almost linearly and still be falling when the 100-epoch budget ends. & macro-F1 0.893, acc 0.933, best epoch 100/100, BF-F1 0.814 & Confirmed: the best epoch is the last one (100) and the curve is still decreasing. Macro-F1 0.893 ($-$0.090) is nominally the worst of the three, but not distinguishable from S1 and S2.\\[3pt]
+\R{5} (\la\R{1}) & 2C & 300 epochs instead of 100, everything else as 2A. & The 2A run was still improving at epoch 96 of 100, so a longer budget should give a small gain. & macro-F1 0.983, acc 0.992, best epoch 156/166 & No measurable gain: the best value is the same (0.983 macro-F1). The model had already converged; the extra epochs only make the baseline more stable. Kept as the baseline to beat.\\[3pt]
+\R{6} (\la\R{5}) & 2C & Activation ReLU \ra\ linear, on the 300-epoch baseline. & The port-80 attack classes are separated by a threshold; a linear model should lose more on them than on the other classes. & macro-F1 0.922, acc 0.962, best epoch 93/103 & Confirmed: macro-F1 falls to 0.922 and Brute Force F1 to 0.797. The non-linearity pays exactly on the classes that a single linear cut cannot separate.\\[3pt]
+\R{7} (\la\R{5}) & 4 & Retrain the baseline on the port-free, de-duplicated data (D2), same hyper-parameters. & PortScan will suffer most: after removing the port and the duplicates only 285 distinct flows are left (1.3\% of D2). & macro-F1 0.959, acc 0.982, best epoch 167/177, PortScan recall 0.907 & Partly confirmed: macro-F1 drops from 0.983 to 0.959 and PortScan recall to 0.907, but the class is still detected. The drop (0.024) is below the noise threshold; no run separates the effect of the port from that of the duplicates.\\[3pt]
+\R{8} (\la\R{7}) & 4 & Class-weighted cross-entropy (weights from the training split), same model. & Accuracy will fall, macro-F1 will rise; rare-class recall up, rare-class precision down. & macro-F1 0.884, acc 0.960, best epoch 81/91, PortScan recall 0.977 & Only the second half held: accuracy 0.982 \ra\ 0.960 and macro-F1 0.959 \ra\ 0.884 both fall, while PortScan recall rises to 0.977 and its precision drops to 0.553. Reweighting buys recall, not macro-F1 on this data.\\[3pt]
+\R{9} (\la\R{8}) & 5A & Two hidden layers (64, 32), weighted loss, 300 epochs. & One more layer can model interactions between rates and flag counts, so a small gain over the single layer. & macro-F1 0.901, acc 0.963, best epoch 32/42 & Not distinguishable from noise: macro-F1 0.884 \ra\ 0.901 (+0.017), below 0.05. The sign matches the hypothesis, the size does not allow a conclusion.\\[3pt]
+\R{10} (\la\R{9}) & 5A & Three hidden layers (64, 32, 16). & A third, narrower layer adds capacity where the data is low-dimensional; expect no gain and a risk of underfitting. & macro-F1 0.897, acc 0.962, best epoch 33/43 & Within noise: 0.897, $-$0.004 against the two-layer net. Depth alone does not help, and does not hurt measurably.\\[3pt]
+\R{11} (\la\R{10}) & 5A & Three wider layers (128, 64, 32). & Width, not depth, is what pays: the wider first layer keeps more of the 15 features and should beat (64, 32, 16). & macro-F1 0.925, acc 0.969, best epoch 22/32 & Not distinguishable from noise: 0.925, the highest of the weighted runs of Task 5, but only +0.028 over \R{10} and +0.041 over \R{8}. Width is not shown to matter; all Task 5 runs from \R{8} stay below \R{7}.\\[3pt]
+\R{12} (\la\R{8}) & 5B & Batch size 16. & Many noisy updates per epoch: better generalization, much slower wall-clock time per epoch. & macro-F1 0.899, acc 0.965, best epoch 50/60 & Time confirmed (37.7 s, the slowest). Generalization not distinguishable from noise: 0.899 is +0.031 over \R{14} and +0.033 over \R{13}, below 0.05.\\[3pt]
+\R{13} (\la\R{8}) & 5B & Batch size 1024. & Few updates per epoch: fastest epochs, but many more epochs needed and slightly worse generalization. & macro-F1 0.866, acc 0.954, best epoch 293/300 & Time and epochs confirmed: 300 epochs to reach 0.866. The score is the lowest of the three but within 0.002 of \R{14}, so noise. Part of any gap is the much smaller number of weight updates, not the batch size alone.\\[3pt]
+\R{14} (\la\R{8}) & 5B & Batch size 128. & Middle ground: should land between 16 and 1024, close to the batch-64 baseline. & macro-F1 0.868, acc 0.957, best epoch 99/109 & Not confirmed: 0.868, between batch 16 and batch 1024, only 0.002 above the largest batch. All three batch sizes are within noise of one another; only the times differ.\\[3pt]
+\R{15} (\la\R{8}) & 5C & SGD, lr 0.01, no momentum; weight decay 0.01 (the same as every other run). & Plain SGD will need many more epochs than AdamW and will plateau lower. & macro-F1 0.787, acc 0.906, best epoch 120/130 & Confirmed: 0.787 after 130 epochs, the lowest score of Task 5. The L2 penalty may be part of the cost, but this is untested: we did not run SGD without weight decay.\\[3pt]
+\R{16} (\la\R{15}) & 5C & SGD, lr 0.1 (10$\times$), everything else as \R{15}. & Ten times the learning rate should close most of the gap and converge in far fewer epochs. & macro-F1 0.817, acc 0.920, best epoch 17/27 & 0.817, +0.030 over \R{15}: below the noise threshold, so only the number of epochs (27 instead of 130) is a solid effect of the 10$\times$ learning rate.\\[3pt]
+\R{17} (\la\R{15}) & 5C & SGD + momentum 0.9, lr 0.01. & Momentum should help at the badly chosen learning rate, but less than fixing the learning rate itself. & macro-F1 0.781, acc 0.905, best epoch 60/70 & Not confirmed: 0.781, $-$0.006 versus \R{15} (noise). Momentum at this learning rate buys nothing measurable.\\[3pt]
+\R{18} (\la\R{8}) & 5C & AdamW learning rate 5e-4 \ra\ 5e-3 (\R{8} is already AdamW; the comparison with the SGD runs changes optimizer and lr together). & AdamW with a 10$\times$ larger lr should match or beat tuned SGD. & macro-F1 0.897, acc 0.964, best epoch 21/31 & 0.897: +0.013 over \R{8} (noise), +0.080 over the best SGD run (above 0.05). The AdamW learning rate does not matter here; the optimizer family does, but AdamW against SGD cannot separate optimizer from learning rate.\\[3pt]
+\R{19} (\la\R{8}) & 6A & 5 hidden layers (256, 128, 64, 32, 16), weighted loss as \R{8}, weight decay 0, batch 128, 200 epochs, no regularization, no early stopping (weights of epoch 200 evaluated). & The capacity is far larger than the task: the training loss will keep falling while the validation loss flattens after a few dozen epochs. & macro-F1 0.951, acc 0.979, best epoch 44/200 & Partly confirmed: the training loss falls to 0.030, but the weighted validation loss does not flatten: minimum 0.077 at epoch 44, then it rises to 0.177. Unweighted final losses 0.058 (train) and 0.072 (validation); PortScan recall 1.000 on train vs 0.953 on validation.\\[3pt]
+\R{20} (\la\R{19}) & 6B & Early stopping (patience 10, best weights restored) on the 6A setup. & Stopping at the validation minimum removes the last $\sim$180 epochs with no loss of accuracy. & macro-F1 0.919, acc 0.965, best epoch 15/25 & Confirmed in time: the best epoch is 15 and the run stops at 25 (4.0 s instead of 33.0 s). Macro-F1 0.919 is 0.032 below 6A, within noise. It is the cheapest change of Task 6.\\[3pt]
+\R{21} (\la\R{20}) & 6C & Weight decay 0.01 on top of early stopping. & L2 shrinks the weights and should reduce the train/validation gap slightly. & macro-F1 0.921, acc 0.967, best epoch 15/25 & 0.921, +0.002 over early stopping alone: no real effect at this scale.\\[3pt]
+\R{22} (\la\R{21}) & 6D & Dropout 0.24 on top of weight decay. & Dropout should help more than weight decay on a small tabular set. & macro-F1 0.923, acc 0.969, best epoch 42/52 & 0.923, the best validation score of Task 6's regularized variants (+0.004 over 6B). Small, and within the noise of 43 PortScan flows.\\[3pt]
+\R{23} (\la\R{22}) & 6E & Batch normalization added to the dropout configuration. & Batch normalization stabilizes training but should not add accuracy on this problem. & macro-F1 0.907, acc 0.964, best epoch 32/42 & Confirmed: 0.907, the lowest of the regularized variants. It costs a run and helps nothing here.\\[3pt]
+\R{24} (\la\R{19}) & 6F & Single 64-unit hidden layer, no regularization, 200 epochs (only the capacity changes). & The task is low-dimensional: a much smaller network should match 6A on validation. & macro-F1 0.923, acc 0.970, best epoch 117/200 & Capacity does not separate the runs: 0.923 against 0.951 for \R{19} ($-$0.028, noise). On test it reaches 0.924 against 0.871 for \R{8} and 0.964 for \R{19}; \R{7} (0.957) is as good as any of them, and the loss matters more than the architecture.\\
 \bottomrule
-\endfoot
-\textbf{R1} & 2A & First baseline: 1 hidden layer of 64 units, ReLU, AdamW 5e-4, batch 64, $\le$100 epochs, early stopping. & PortScan is the easiest class (its flows share a port pattern); Brute Force is the hardest because it is the rarest (4.9\%) and its flows are short. & macro-F1 0.983, acc 0.992, best epoch 96/100 & Confirmed only in part: Brute Force has the lowest F1 (0.953) but a recall of 0.995, so rarity does not cost recalls; the low F1 comes from precision. The model can exploit port 80.\\
-\textbf{R2} ($\leftarrow$R1) & 2B & S1: train on raw, unscaled features; everything else as 2A. & Features span 1e0 to 1e9, so the gradient is badly conditioned: slower, noisier descent and a worse plateau. & macro-F1 0.921, acc 0.953, best epoch 46/56, BF-F1 0.846 & Confirmed: validation macro-F1 falls from 0.983 to 0.921 ($-$0.062). It is the least harmful of the three failures, because AdamW adapts the step per parameter, yet the loss stays in the thousands and the F1 swings between epochs: scaling is still the first fundamental to fix.\\
-\textbf{R3} ($\leftarrow$R1) & 2B & S2: learning rate 5e-4 $\rightarrow$ 0.5 (1000$\times$). & The steps will overshoot the minimum: the loss oscillates, never settles and early stopping fires after a few epochs. & macro-F1 0.910, acc 0.953, best epoch 5/15, BF-F1 0.770 & Confirmed: the best epoch is 5 and the run stops after $\sim$15 epochs. Macro-F1 0.910 ($-$0.073) is nominally above S3's, but the gaps among S1, S2 and S3 are below the noise threshold: their ranking is not established. BF recall 0.836 as in R2, R4 and R6 (the same 35 flows are missed).\\
-\textbf{R4} ($\leftarrow$R1) & 2B & S3: learning rate 5e-4 $\rightarrow$ 5e-6 (100$\times$ smaller). & The loss will fall almost linearly and still be falling when the 100-epoch budget ends. & macro-F1 0.893, acc 0.933, best epoch 100/100, BF-F1 0.814 & Confirmed: the best epoch is the last one (100) and the curve is still decreasing. Macro-F1 0.893 ($-$0.090) is nominally the worst of the three, but not distinguishable from S1 and S2.\\
-\textbf{R5} ($\leftarrow$R1) & 2C & 300 epochs instead of 100, everything else as 2A. & The 2A run was still improving at epoch 96 of 100, so a longer budget should give a small gain. & macro-F1 0.983, acc 0.992, best epoch 156/166 & No measurable gain: the best value is the same (0.983 macro-F1). The model had already converged; the extra epochs only make the baseline more stable. Kept as the baseline to beat.\\
-\textbf{R6} ($\leftarrow$R5) & 2C & Activation ReLU $\rightarrow$ linear, on the 300-epoch baseline. & The port-80 attack classes are separated by a threshold; a linear model should lose more on them than on the other classes. & macro-F1 0.922, acc 0.962, best epoch 93/103 & Confirmed: macro-F1 falls to 0.922 and Brute Force F1 to 0.797. The non-linearity pays exactly on the classes that a single linear cut cannot separate.\\
-\textbf{R7} ($\leftarrow$R5) & 4 & Retrain the baseline on the port-free, de-duplicated data (D2), same hyper-parameters. & PortScan will suffer most: after removing the port and the duplicates only 285 distinct flows are left (1.3\% of D2). & macro-F1 0.959, acc 0.982, best epoch 167/177, PortScan recall 0.907 & Partly confirmed: macro-F1 drops from 0.983 to 0.959 and PortScan recall to 0.907, but the class is still detected. The loss of the port costs more than the loss of the duplicates.\\
-\textbf{R8} ($\leftarrow$R7) & 4 & Class-weighted cross-entropy (weights from the training split), same model. & Accuracy will fall, macro-F1 will rise; rare-class recall up, rare-class precision down. & macro-F1 0.884, acc 0.960, best epoch 81/91, PortScan recall 0.977 & Only the second half held: accuracy 0.982 $\rightarrow$ 0.960 and macro-F1 0.959 $\rightarrow$ 0.884 both fall, while PortScan recall rises to 0.977 and its precision drops to 0.553. Reweighting buys recall, not macro-F1 on this data.\\
-\textbf{R9} ($\leftarrow$R8) & 5A & Two hidden layers (64, 32), weighted loss, 300 epochs. & One more layer can model interactions between rates and flag counts, so a small gain over the single layer. & macro-F1 0.901, acc 0.963, best epoch 32/42 & Not distinguishable from noise: macro-F1 0.884 $\rightarrow$ 0.901 (+0.017), below 0.05. The sign matches the hypothesis, the size does not allow a conclusion.\\
-\textbf{R10} ($\leftarrow$R9) & 5A & Three hidden layers (64, 32, 16). & A third, narrower layer adds capacity where the data is low-dimensional; expect no gain and a risk of underfitting. & macro-F1 0.897, acc 0.962, best epoch 33/43 & Within noise: 0.897, $-$0.004 against the two-layer net. Depth alone does not help, and does not hurt measurably.\\
-\textbf{R11} ($\leftarrow$R10) & 5A & Three wider layers (128, 64, 32). & Width, not depth, is what pays: the wider first layer keeps more of the 15 features and should beat (64, 32, 16). & macro-F1 0.925, acc 0.969, best epoch 22/32 & Not distinguishable from noise: 0.925, the highest of the weighted runs of Task 5, but only +0.028 over R10 and +0.041 over R8. Width is not shown to matter; all Task 5 runs from R8 stay below R7.\\
-\textbf{R12} ($\leftarrow$R8) & 5B & Batch size 16. & Many noisy updates per epoch: better generalization, much slower wall-clock time per epoch. & macro-F1 0.899, acc 0.965, best epoch 50/60 & Time confirmed (37.7 s, the slowest). Generalization not distinguishable from noise: 0.899 is +0.031 over R14 and +0.033 over R13, below 0.05.\\
-\textbf{R13} ($\leftarrow$R8) & 5B & Batch size 1024. & Few updates per epoch: fastest epochs, but many more epochs needed and slightly worse generalization. & macro-F1 0.866, acc 0.954, best epoch 293/300 & Time and epochs confirmed: 300 epochs to reach 0.866. The score is the lowest of the three but within 0.002 of R14, so noise. Part of any gap is the much smaller number of weight updates, not the batch size alone.\\
-\textbf{R14} ($\leftarrow$R8) & 5B & Batch size 128. & Middle ground: should land between 16 and 1024, close to the batch-64 baseline. & macro-F1 0.868, acc 0.957, best epoch 99/109 & Not confirmed: 0.868, between batch 16 and batch 1024, only 0.002 above the largest batch. All three batch sizes are within noise of one another; only the times differ.\\
-\textbf{R15} ($\leftarrow$R8) & 5C & SGD, lr 0.01, no momentum; weight decay 0.01 (the same as every other run). & Plain SGD will need many more epochs than AdamW and will plateau lower. & macro-F1 0.787, acc 0.906, best epoch 120/130 & Confirmed: 0.787 after 130 epochs, the lowest score of Task 5. The L2 penalty may be part of the cost, but this is untested: no SGD run has weight decay 0.\\
-\textbf{R16} ($\leftarrow$R15) & 5C & SGD, lr 0.1 (10$\times$), everything else as R15. & Ten times the learning rate should close most of the gap and converge in far fewer epochs. & macro-F1 0.817, acc 0.920, best epoch 17/27 & 0.817, +0.030 over R15: below the noise threshold, so only the number of epochs (27 instead of 130) is a solid effect of the 10$\times$ learning rate.\\
-\textbf{R17} ($\leftarrow$R15) & 5C & SGD + momentum 0.9, lr 0.01. & Momentum should help at the badly chosen learning rate, but less than fixing the learning rate itself. & macro-F1 0.781, acc 0.905, best epoch 60/70 & Not confirmed: 0.781, $-$0.006 versus R15 (noise). Momentum at this learning rate buys nothing measurable.\\
-\textbf{R18} ($\leftarrow$R8) & 5C & AdamW learning rate 5e-4 $\rightarrow$ 5e-3 (R8 is already AdamW; the comparison with the SGD runs changes optimizer and lr together). & AdamW with a 10$\times$ larger lr should match or beat tuned SGD. & macro-F1 0.897, acc 0.964, best epoch 21/31 & 0.897: +0.013 over R8 (noise), +0.080 over the best SGD run (above 0.05). The AdamW learning rate does not matter here; the optimizer family does, but AdamW against SGD cannot separate optimizer from learning rate.\\
-\textbf{R19} ($\leftarrow$R8) & 6A & 5 hidden layers (256, 128, 64, 32, 16), weighted loss as R8, weight decay 0, batch 128, 200 epochs, no regularization, no early stopping (weights of epoch 200 evaluated). & The capacity is far larger than the task: the training loss will keep falling while the validation loss flattens after a few dozen epochs. & macro-F1 0.951, acc 0.979, best epoch 44/200 & Partly confirmed: the training loss falls to 0.030, but the weighted validation loss does not flatten: minimum 0.077 at epoch 44, then it rises to 0.177. Unweighted final losses 0.058 (train) and 0.072 (validation); PortScan recall 1.000 on train vs 0.953 on validation.\\
-\textbf{R20} ($\leftarrow$R19) & 6B & Early stopping (patience 10, best weights restored) on the 6A setup. & Stopping at the validation minimum removes the last $\sim$180 epochs with no loss of accuracy. & macro-F1 0.919, acc 0.965, best epoch 15/25 & Confirmed in time: the best epoch is 15 and the run stops at 25 (4.0 s instead of 33.0 s). Macro-F1 0.919 is 0.032 below 6A, within noise. It is the cheapest change of Task 6.\\
-\textbf{R21} ($\leftarrow$R20) & 6C & Weight decay 0.01 on top of early stopping. & L2 shrinks the weights and should reduce the train/validation gap slightly. & macro-F1 0.921, acc 0.967, best epoch 15/25 & 0.921, +0.002 over early stopping alone: no real effect at this scale.\\
-\textbf{R22} ($\leftarrow$R21) & 6D & Dropout 0.24 on top of weight decay. & Dropout should help more than weight decay on a small tabular set. & macro-F1 0.923, acc 0.969, best epoch 42/52 & 0.923, the best validation score of Task 6's regularized variants (+0.004 over 6B). Small, and within the noise of 43 PortScan flows.\\
-\textbf{R23} ($\leftarrow$R22) & 6E & Batch normalization added to the dropout configuration. & Batch normalization stabilizes training but should not add accuracy on this small network. & macro-F1 0.907, acc 0.964, best epoch 32/42 & Confirmed: 0.907, the lowest of the regularized variants. It costs a run and helps nothing here.\\
-\textbf{R24} ($\leftarrow$R19) & 6F & Single 64-unit hidden layer, no regularization, 200 epochs (only the capacity changes). & The task is low-dimensional: a much smaller network should match 6A on validation. & macro-F1 0.923, acc 0.970, best epoch 117/200 & Capacity does not separate the runs: 0.923 against 0.951 for R19 ($-$0.028, noise). On test it reaches 0.924 against 0.871 for R8 and 0.964 for R19; R7 (0.957) is as good as any of them, and the loss matters more than the architecture.\\
 \end{longtable}
-
 }
 
 \end{document}
