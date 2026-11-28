@@ -39,14 +39,8 @@ The work explores how data representation, model architecture and training choic
 
 ## 📑 Technical Reports (Quick Access)
 
-The complete laboratory reports, including methodology, experimental logbooks, tables and plots, are available below:
-
-| Lab Module | Technical Topic | Format | Direct Link |
-| :--- | :--- | :---: | :---: |
-| **Lab 01** | **Feed-Forward Networks for Network Intrusion Detection** | PDF | [📄 View Report](labs/lab01/report/group09_lab1.pdf) |
-| **Lab 01** | **Executed Notebook & Source Code** | HTML / IPYNB | [🌐 View Notebook](labs/lab01/notebook.html) • [💻 Download IPYNB](labs/lab01/notebook.ipynb) |
-| **Lab 01** | **Packaged Submission (Group 9)** | ZIP | [📦 Download Archive](labs/lab01/group09_lab1.zip) |
-| **Lab 02** | **Model Engineering: BoW, FFNN, RNN and GNN** | Notes / Dataset | [📘 View Lab Notes](labs/lab02/notes/Lab2_FFNN_RNN_GNN.pdf) |
+- 📄 [Lab 01 Report (PDF)](labs/lab01/report/group09_lab1.pdf)
+- 🌐 [Lab 01 Executed Notebook](labs/lab01/notebook.html) • [IPYNB](labs/lab01/notebook.ipynb)
 
 ---
 
