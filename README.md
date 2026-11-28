@@ -130,12 +130,12 @@ All experiments set a fixed seed (`SEED = 42`) so that runs are reproducible. Th
 
 This laboratory work was conducted by students of the **M.Sc. in Cybersecurity Engineering** at **Politecnico di Torino**:
 
-| Member | Student ID | Lab Contributions | GitHub Profile |
-| :--- | :---: | :--- | :---: |
-| **Antonio Amendolara** | s364109 | Lab 01, Lab 02 | [@AntonioAmendolara](https://github.com/AntonioAmendolara) |
-| **Andrea Bruno** | s359688 | Lab 01, Lab 02 | — |
-| **Alberto Mercurelli** | s360214 | Lab 01, Lab 02 | [@AlbertoMercurelli](https://github.com/AlbertoMercurelli) |
-| **Emanuele Tocci** | s363290 | Lab 01, Lab 02 | [@emanueletocci](https://github.com/emanueletocci) |
+| Member | Student ID |
+| :--- | :---: |
+| **Antonio Amendolara** | s364109 |
+| **Andrea Bruno** | s359688 |
+| **Alberto Mercurelli** | s360214 |
+| **Emanuele Tocci** | s363290 |
 
 ---
 
