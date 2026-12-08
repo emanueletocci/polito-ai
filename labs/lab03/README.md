@@ -110,9 +110,9 @@ Clustering does not look for anomalies directly, so they must be derived from th
 ### Task 7 — PCA vs Autoencoder bottleneck
 Compare a linear (PCA) and a non-linear (Autoencoder bottleneck) representation with the same
 number of dimensions:
-- extract the encoder from the best Task 6 model, compute bottleneck embeddings of the normal
+- **7a — Autoencoder bottleneck and OC-SVM**: extract the encoder from the best Task 6 model, compute bottleneck embeddings of the normal
   training data and train an OC-SVM on them, then evaluate on the test embeddings;
-- fit PCA on the normal training data only, choose the number of components from explained
+- **7b — PCA and OC-SVM**: fit PCA on the normal training data only, choose the number of components from explained
   variance, and train/evaluate an OC-SVM the same way.
 
 Finally, rank the two OC-SVMs against the best original OC-SVM from Task 2 and against the
