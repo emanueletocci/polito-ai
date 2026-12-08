@@ -98,13 +98,13 @@ Clustering does not look for anomalies directly, so they must be derived from th
   found, and compare the behaviour with LOF.
 
 ### Task 6 — Deep anomaly detection with Autoencoders
-- **Normal data only** — build an Autoencoder with a shrinking encoder, a bottleneck and an
+- **6a — Autoencoder on normal data only** — build an Autoencoder with a shrinking encoder, a bottleneck and an
   expanding decoder. Train on normal data only, using the validation set to pick the number of
   epochs and the learning rate. Use the reconstruction error as the anomaly score with an
   estimated threshold, and plot the ECDF of the errors on (i) the normal-only validation set,
   (ii) the full training set and (iii) the test set, discussing where the errors are higher and
   why.
-- **Normal data and anomalies** — train a second Autoencoder on both, compare it with the
+- **6b — Autoencoder on normal data and anomalies** — train a second Autoencoder on both, compare it with the
   previous one on the test set, and explain which one wins and why.
 
 ### Task 7 — PCA vs Autoencoder bottleneck
