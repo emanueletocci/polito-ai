@@ -362,7 +362,39 @@ R17, normal + anomalies & 0.282 & 0.325 & 0.081 & 0.469 & 28.6\% & 7.6\% & 9.2\%
 
 %=====================================================================
 \section{Task 7: PCA vs Autoencoder bottleneck}
-\textbf{Setup.} All OC-SVMs keep the settings of R1 ($\nu=0.001$, \texttt{rbf}, \texttt{gamma="scale"}) and are trained on normal traffic only; only the input changes. R18 uses the 8-d bottleneck of the R16 encoder. PCA is fitted on normal training data only \R{19}: the first 8 components explain 70.2\% of the variance, and 16 / 21 / 31 components are needed for 90 / 95 / 99\%. R20 uses 8 components, for a fair 8-vs-8 comparison. R21 uses 21 components (95\% of the variance), as the task asks to choose the number from the explained variance.
+Task 7 compares two low-dimensional representations of the normal traffic as input of a One-Class SVM: the \textbf{8-dimensional bottleneck} of the autoencoder selected in Task 6 (\textbf{subtask 7a}) and \textbf{PCA} (\textbf{subtask 7b}). Every detector is an OC-SVM with the settings of R1 ($\nu=0.001$, \texttt{rbf}, \texttt{gamma="scale"}) trained on normal traffic only, so that only the input representation changes.
+
+\subsection*{7.1 Representations}
+The input of the OC-SVM is always the same connection, with 87 features, compressed into a few dimensions in two different ways. In \textbf{7a} (R18) the compression is learnt by the autoencoder of Task 6: the OC-SVM is trained on the 8-dimensional output of the R16 encoder. In \textbf{7b} the compression is a PCA, a linear projection fitted on the normal training data. PCA requires choosing the number of components, so R19 first fits a full PCA, without any detector, and reads the explained variance: since many features are correlated, 8 components already explain 70.2\% of the variance, and 16, 21 and 31 are needed for 90\%, 95\% and 99\%. Table~\ref{tab:t7in} lists the input of the three detectors.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}llcp{0.45\textwidth}@{}}
+\toprule
+Run & representation & dimensions & choice\\
+\midrule
+R18 & AE bottleneck (R16 encoder) & 8 & output of the encoder selected in Task 6\\
+R20 & PCA & 8 & size of the bottleneck, for an 8-vs-8 comparison with R18\\
+R21 & PCA & 21 & number of components that explains 95\% of the variance (R19)\\
+\bottomrule
+\end{tabular}
+\caption{Input of the OC-SVM in Task 7.}
+\label{tab:t7in}
+\end{table}
+
+A t-SNE map shows in two dimensions how each representation arranges the validation connections (original features, PCA with 8 and 21 components, AE bottleneck), to see whether normal traffic and attacks stay separated (Fig.~\ref{fig:t7tsne}). The validation set is used because it contains R2L, which is absent from the test set.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/t7_tsne.png}
+\caption{t-SNE (perplexity 30) of the same validation connections in four representations: original features, PCA with 8 components, PCA with 21 components, and the AE bottleneck (8). Colour = attack label.}
+\label{fig:t7tsne}
+\end{figure}
+
+In the four maps DoS and probe stay mostly in groups separated from the normal mass, and the differences between the representations are small. In the original features and in PCA-21 the groups are compact and well separated. In PCA-8 the DoS remain a separate, more spread-out group, while the probe groups are more fragmented and some lie close to normal points. In the AE bottleneck the attack groups are smaller and more scattered, and several probe groups are close to normal regions. R2L is a tiny group among the normal points in every representation. The maps do not rank the representations; the detector results do.
+
+\subsection*{7.2 Test-set results}
+Table~\ref{tab:t7} compares the three OC-SVMs of Task 7 with the best original OC-SVM (R1) and the AE reconstruction error (R16), on the validation and the test set.
 
 \begin{table}[h]
 \centering\small
@@ -383,17 +415,14 @@ OC-SVM, PCA 21 (95\%) \R{21} & 0.873 & 0.017 & 0.915 & 0.796 & \textbf{0.945} & 
 \label{tab:t7}
 \end{table}
 
-\begin{figure}[h]
-\centering
-\includegraphics[width=\textwidth]{figures/t7_tsne.png}
-\caption{t-SNE (perplexity 30) of the same validation connections in four representations: original features, PCA with 8 components, PCA with 21 components, and the AE bottleneck (8). Colour = attack label.}
-\label{fig:t7tsne}
-\end{figure}
-
 \Q{Compare the two OC-SVMs with the best original OC-SVM and the AE reconstruction error. Which is the best method overall? Are the AE representations meaningful?}
-\emph{At equal dimension (8),} the bottleneck ranks the connections better than PCA (ROC-AUC 0.788 vs 0.722 on validation, 0.758 vs 0.724 on test). With the R1 threshold, however, it is \emph{more} conservative: recall 0.176 vs 0.270 on validation, and test macro-F1 0.547 vs 0.659. The two keep different information: the bottleneck finds slightly fewer DoS (0.348 vs 0.395) and far fewer probes (0.268 vs 0.779). Both 8-d inputs are clearly worse than the original features: compressing to 8 dimensions discards what separates many attacks from normal traffic. The t-SNE maps (Fig.~\ref{fig:t7tsne}) agree. In 87 dimensions and with PCA-21, DoS and probe form islands separated from normal traffic. With PCA-8 the DoS islands stretch into filaments attached to normal groups, and several probe groups touch normal points. In the bottleneck the attack islands are smaller and more scattered, and several probe groups lie close to or inside normal regions. This is consistent with an encoder trained only to reconstruct \emph{normal} traffic, which has no reason to keep the directions where attacks differ. So the bottleneck \textbf{is meaningful} (AUC far above 0.5, precision 0.925), but our runs give \textbf{no evidence that non-linearity helps}: a \emph{linear} PCA with 21 components almost matches the original OC-SVM (validation 0.873 vs 0.900; test macro-F1 0.796 vs 0.776, AUC 0.883 vs 0.885). One caveat: \texttt{gamma="scale"} resolves to a different kernel width for each input (0.0355 original, 0.0315 bottleneck, 0.0575 PCA-8), and each representation has a single run.
+The best method on the test set by macro-F1 is the AE reconstruction error (R16: 0.815, recall 0.993), at the price of the highest false-alarm rate (40.6\%). The OC-SVM on PCA with 21 components (R21) is a close second (0.796) with only 7.2\% false alarms. The AE representations are meaningful: at equal dimension (8) the bottleneck is better than PCA, but 8 numbers lose much of what separates the attacks.
 
-\emph{Best method overall.} By macro-F1, the \textbf{AE reconstruction error} \R{16} is the best on both validation (0.939) and test (0.805), with the highest recall. On the test set, though, it pays with the highest FPR (40.8\%). The OC-SVM on PCA-21 \R{21} is a close second on test macro-F1 (0.796), with almost the same ROC-AUC as R1 and an FPR of only 7.2\% against 26.3\% and 40.8\%. It is also the method least affected by the normal-traffic shift, plausibly because PCA fitted on normal training traffic discards the low-variance directions where the shifted test traffic moves away. Which one to deploy depends on the cost of a false alarm compared with a missed attack.
+\textbf{AE-8 (R18) vs PCA-8 (R20).} The bottleneck is better overall (macro-F1 0.687 vs 0.659, ROC-AUC 0.804 vs 0.724), with fewer false alarms (5.3\% vs 8.7\%). The two inputs keep different information: the bottleneck finds more DoS (58.4\% vs 39.5\%) but far fewer probes (41.8\% vs 77.9\%).
+
+\textbf{Are the AE representations meaningful?} Yes, but compressed. Learned from normal traffic only, the bottleneck gives a precision of 0.945 and a ROC-AUC of 0.804. However, both 8-dimensional inputs lose much recall compared with R1 (0.534 and 0.510 vs 0.820): only PCA with 21 components matches it. The t-SNE maps (Fig.~\ref{fig:t7tsne}) are consistent with this: in the bottleneck the attack groups are smaller and more scattered than in the original features.
+
+\textbf{False alarms.} R16 (40.6\%) and R1 (26.3\%) are strongly affected by the shift of the normal test traffic, while the OC-SVMs on compressed inputs flag only 5--9\%. Which method to prefer depends on the cost of a false alarm compared with a missed attack.
 
 %=====================================================================
 \section{Comparison of all methods and conclusions}
@@ -426,7 +455,7 @@ Knowing which traffic is normal is worth about 0.2--0.45 macro-F1 over the conta
 \renewcommand{\arraystretch}{1.12}
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.06\textwidth}>{\raggedright\arraybackslash}p{0.022\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}@{}}
 \toprule
-Run & Task & What I changed (one thing) & Hypothesis before running & Key result (val) & What I concluded\\
+Run & Task & What changed & Hypothesis & Key result (val) & What I concluded\\
 \midrule
 \endhead
 R1 & 2 & Baseline: OC-SVM, rbf, normal data only, nu=0.001 & Knowing what normal looks like should give few false alarms (FPR $\approx$ nu) and a good macro-F1; the attacks that look like normal traffic will be missed & macro-F1 0.900; FPR 0.016; recall 0.772 & Confirmed. Low FPR, strong macro-F1; misses R2L (0.25) and part of probe (0.71). Baseline; requires trusted normal data.\\
@@ -446,10 +475,10 @@ R14 ($\leftarrow$R13) & 6 & lr 1e-3 $\rightarrow$ 1e-2 & With a 10$\times$ large
 R15 ($\leftarrow$R13) & 6 & lr 1e-3 $\rightarrow$ 1e-4 & With a 10$\times$ smaller learning rate the steps are smaller, so I expect the error to decrease much more slowly but with a smoother, more stable curve. Given only 30 epochs, the model should still be decreasing at the end of training, so the final error should be higher than r13. & val-normal error 0.443 (best epoch 30/30) & Hypothesis confirmed. The error decreases slowly and the curve is smooth, without the fluctuations of r14. After 30 epochs the model is still improving (best epoch 30/30) and its error (0.443) is about 4 times that of r13 (0.115): it is under-trained.\\
 R16 ($\leftarrow$R14) & 6 & epochs 30 $\rightarrow$ 60 & Since r16 is r14 with the number of epochs doubled (30 → 60), I do not expect a large improvement in the best validation error: the r14 curve descends very fast and is already flat and fluctuating by the end of its 30 epochs. The extra epochs could only add noise and extra fluctuations. & val-normal error 0.083 (best epoch 18/60); val-anomalous 8.89 & Hypothesis confirmed: doubling the epochs brings no improvement. With the same seed, epochs 1--30 are identical to r14 and the best epoch is again 18 (0.083); in epochs 31--60 the validation error only fluctuates and no lower minimum appears. R16 is kept as the final 6a model; its anomalous validation error stays about 100 times above the normal one (8.89 vs 0.083).\\
 R17 ($\leftarrow$R16) & 6 & Training data: normal only $\rightarrow$ whole training split (no labels) & Since the autoencoder is now trained on all the training data, including a large share of anomalies, it will learn to reconstruct them as well as the normal traffic. I therefore expect the validation error on the anomalous samples to drop drastically, getting close to the normal one, which makes anomalies hard or impossible to tell apart from normal traffic with the reconstruction error. & val-normal error 0.081 (best epoch 36/60); val-anomalous 0.10 & Hypothesis confirmed. The error on the anomalous validation samples falls to the level of the normal one (0.10 vs 0.081 at the best epoch, 36/60), with only occasional spikes, so the reconstruction error can no longer tell anomalies apart from normal traffic. The numerous, repetitive DoS and probe connections are learned and reconstructed like normal traffic.\\
-R18 ($\leftarrow$R1) & 7 & OC-SVM input: 87 original features $\rightarrow$ 8-d bottleneck of the R16 encoder & Similar or slightly worse recall (encoder only optimises normal reconstruction, so attacks mapped near normal may be missed); test false alarms remain due to normal test traffic shift & macro-F1 0.572; FPR 0.013; recall 0.176 & \textbf{Wrong} on both points: recall much worse than R1 (0.176 vs 0.772); test false alarms drop to 4.5\% (R1: 26.3\%). Meaningful ranking (AUC 0.788) but too conservative.\\
-R19 & 7 & Diagnostic: full PCA on the normal training data & Few components capture most variance, but 8 components will be below 90--95\% & 8 components: 70.2\%; 90/95/99\% need 16/21/31 & Confirmed. The 8-vs-8 comparison compares two lossy compressions.\\
-R20 ($\leftarrow$R18) & 7 & OC-SVM input: 8-d AE bottleneck $\rightarrow$ first 8 PCA components & Higher recall than the bottleneck (high-variance features separate DoS/probe), but more false alarms on test because linear PCA does not absorb the normal traffic shift & macro-F1 0.644; FPR 0.007; recall 0.270 & Confirmed: higher recall (val 0.270 vs 0.176; test 0.510 vs 0.324), mostly from probe, and more test false alarms (8.7\% vs 4.5\%), but a lower ROC-AUC than the bottleneck.\\
-R21 ($\leftarrow$R20) & 7 & PCA components: 8 $\rightarrow$ 21 (95\% of the variance) & Recall closer to the OC-SVM on the original features (R1); ROC-AUC between R20 and R1; more false alarms than R20 & macro-F1 0.873; FPR 0.017; recall 0.708 & Mostly confirmed: recall 0.708 close to R1 (0.772), val AUC 0.915 between R20 and R1, FPR higher than R20 on val (not on test: 7.2\% vs 8.7\%). Best test trade-off (macro-F1 0.796, FPR 7.2\%).\\
+R18 ($\leftarrow$R1) & 7 & OC-SVM input: 87 original features $\rightarrow$ 8-d bottleneck of the R16 encoder & Since the encoder compresses 87 features into 8 and is trained on normal traffic only, attacks that resemble normal traffic should be missed: I expect a recall similar to or slightly lower than that of R1. The normal test traffic has a different distribution from the training one, so false alarms on the test set should persist. & macro-F1 0.746; FPR 0.014; recall 0.444 & Hypothesis not confirmed. The recall is much lower than that of R1 (val 0.444 vs 0.772; test 0.534 vs 0.820), and the false alarms on the test set do not persist (5.3\% vs 26.3\%): the boundary on the bottleneck is conservative (test precision 0.945) and flags little.\\
+R19 & 7 & Diagnostic: full PCA on the normal training data & Since many features are correlated, I expect a small number of components to explain most of the variance. & 8 components: 70.2\%; 90/95/99\% need 16/21/31 & Hypothesis confirmed. 8 of the 87 components explain 70.2\% of the variance and 21 explain 95\%: the features are strongly correlated.\\
+R20 ($\leftarrow$R18) & 7 & OC-SVM input: 8-d AE bottleneck $\rightarrow$ first 8 PCA components & Since PCA keeps the directions of highest variance, I expect a higher recall than with the bottleneck, but also more false alarms on the test set, where the normal traffic has a different distribution. & macro-F1 0.644; FPR 0.007; recall 0.270 & Hypothesis partly confirmed. The recall is not higher than that of R18 (val 0.270 vs 0.444; test 0.510 vs 0.534): PCA-8 finds more probe but fewer DoS. The false alarms on the test set are higher (8.7\% vs 5.3\%).\\
+R21 ($\leftarrow$R20) & 7 & PCA components: 8 $\rightarrow$ 21 (95\% of the variance) & Since 21 components keep 95\% of the variance (instead of 70\% with 8), the OC-SVM sees more of the information of the original features: I expect a recall closer to that of R1, but also more false alarms than with R20, because the input is closer to the original features. & macro-F1 0.873; FPR 0.017; recall 0.708 & Hypothesis confirmed. The recall (val 0.708) is close to that of R1 (0.772). The false alarms are higher than in R20 on validation (0.017 vs 0.007) but not on the test set (7.2\% vs 8.7\%). On the test set R21 matches R1 (macro-F1 0.796 vs 0.776) with far fewer false alarms (7.2\% vs 26.3\%).\\
 \bottomrule
 \caption{Experiment logbook for the whole lab. Budget: 21 of $\sim$25 runs (Task 2: 7, Task 3: 1, Task 4: 4, Task 6: 5, Task 7: 4). Results refer to the validation set (macro-F1, FPR on normal traffic, recall of the anomaly class). Evaluations on the test set are not runs. Hypotheses are taken from the notebook cells written before each run (long ones condensed, never changed in meaning).}
 \end{longtable}
