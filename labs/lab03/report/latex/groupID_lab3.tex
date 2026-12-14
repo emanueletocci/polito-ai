@@ -51,7 +51,7 @@ Alberto Mercurelli, s360214 \quad Emanuele Tocci, s363290
 \textbf{Setup common to all tasks.} We split \texttt{Lab3\_train.csv} into 80\% training / 20\% validation, \emph{stratified on the attack label} (so the 181 R2L connections appear in both: 145/36), with seed 42. The test set is used only where a task asks for it. Labels are never passed to \texttt{fit}: they only build the training subsets and evaluate. Our main metric is the binary macro-F1, reported together with the false-positive rate (FPR, normal traffic flagged), the recall of each attack type, and the threshold-free ROC-AUC. Every training run has an ID (R1--R21) that matches a Markdown header in the notebook and a row of the logbook (Appendix~A). We used \textbf{21 of the $\sim$25 runs} in the budget.
 
 %=====================================================================
-\section{Task 1 -- The data from a domain-expert perspective}
+\section{Task 1: The data from a domain-expert perspective}
 
 \Q{How many categorical and numerical attributes? How are the labels distributed? Which implications?}
 There are 41 features: \textbf{3 categorical} (\texttt{protocol\_type} 3 values, \texttt{service} 65, \texttt{flag} 11) and \textbf{38 numerical}, 8 of which are binary. There are no missing values or duplicates. Three features are constant in the training file (\texttt{urgent}, \texttt{num\_outbound\_cmds}, \texttt{is\_host\_login}).
@@ -96,7 +96,7 @@ Figure~\ref{fig:heat} shows the three heatmaps after \texttt{log1p} and scaling,
 \emph{Expectations for the next tasks:} DoS and most probes should be easy for detectors that know normal traffic, but they are dense, so LOF and DBSCAN may not see them as anomalies. R2L should be missed most often. Rare normal admin traffic is a likely source of false alarms.
 
 %=====================================================================
-\section{Task 2 -- One-Class SVM: impact of the anomalies}
+\section{Task 2: One-Class SVM: impact of the anomalies}
 All OC-SVMs use an \texttt{rbf} kernel and \texttt{gamma="scale"}. Unless stated otherwise, they flag a point when it falls outside the boundary.
 
 \subsection*{2.1 Training on normal traffic only}
@@ -181,7 +181,7 @@ All models lose macro-F1 on the test set, but the ranking holds. The \textbf{nor
 The test set has 1.7 attacks per normal connection, so we compare rates. R1 and R6 err mostly with \emph{false alarms} (FPR 0.263 vs FNR 0.180; 0.390 vs 0.214). R3 mostly \emph{misses attacks} (FNR 0.562): its small $\nu$ budget is spent on rare and shifted normal traffic. \textbf{DoS} is the most missed attack on the test set for all three models, and it collapses at 10\% (0.353). As Task~1 showed, each DoS sub-type is highly repetitive, so even a few hundred training samples form a dense region that the RBF boundary encloses. \textbf{Probe}, more heterogeneous and far from normal on the diversity features, is detected best (0.938 and 0.973). \textbf{R2L} is the most missed overall (0.25--0.31 on validation; 2 connections of difference, not significant): it looks like normal FTP traffic and differs only on \texttt{hot}/\texttt{is\_guest\_login}, which only part of it shows.
 
 %=====================================================================
-\section{Task 3 -- Local Outlier Factor (LOF)}
+\section{Task 3: Local Outlier Factor (LOF)}
 \textbf{Setup.} LOF is fitted on the whole training split (normal and attacks, no labels) with \texttt{novelty=True}, so that it can score validation and test points. The threshold comes from the known contamination (0.286). We compared $k=$\texttt{n\_neighbors}$\in\{5,20,200,2500\}$ in one diagnostic sweep \R8. The values span the scale of the attack families: smaller than all of them (5, 20), larger than R2L and the medium sub-clusters (200), and larger than all of DoS and probe (2\,500).
 
 \begin{figure}[h]
@@ -197,7 +197,7 @@ The test set has 1.7 attacks per normal connection, so we compare rates. R1 and 
 \textbf{Only weakly.} On the test set, $k=200$ reaches macro-F1 0.424, ROC-AUC \textbf{0.407} (below random) and FPR 0.473. It misses 2\,337 of the 3\,674 attacks (DoS recall 0.357, probe 0.381). Most attacks do \emph{not} have a lower local density than their neighbours, which violates LOF's core assumption. DoS and probe consist of hundreds of near-identical connections: in contaminated training data an attack's neighbours are other samples of the same attack, so its LOF is $\approx$1. R2L sits next to normal FTP traffic and has the same density. Meanwhile, rare legitimate normal traffic (admin sessions, huge transfers) is locally sparse and receives high scores. On the test set this is aggravated by the shift of normal traffic towards \texttt{udp}/\texttt{private} (Task~2): those normal connections land in sparse parts of the training reference, and the FPR doubles (0.243 $\to$ 0.473). The ranking even inverts, hence AUC $<0.5$. As for $k$: a small $k$ stays inside the attack micro-clusters and penalises isolated normal points. An intermediate $k$ forces medium attack sub-clusters to reach into sparser space (DoS recall 0.417 on validation). A very large $k$ exceeds whole attack families, which exposes R2L, but it also exceeds the smaller normal services, whose scores inflate and hide DoS.
 
 %=====================================================================
-\section{Task 4 -- Anomaly detection with clustering}
+\section{Task 4: Anomaly detection with clustering}
 Both algorithms are fitted on the whole training split (normal and attacks), with labels used only for interpretation. Task 4 does not ask for the test set, so we evaluate on validation.
 
 \subsection*{4.A K-Means}
