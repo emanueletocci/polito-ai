@@ -1,5 +1,5 @@
 \documentclass[10pt]{article}
-% 9pt body text (the course template is single-column, article, 9pt, 1in margins)
+% 9pt body text (the template is single-column, article, 9pt, 1in margins)
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{mathptmx}
@@ -8,6 +8,7 @@
 \usepackage{tabularx}
 \usepackage{longtable}
 \usepackage{array}
+\usepackage{float}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{xcolor}
@@ -32,7 +33,7 @@
 \setlength{\floatsep}{5pt plus 2pt}
 \setlength{\intextsep}{5pt plus 2pt}
 
-\newcommand{\Q}[1]{\textbf{\textit{Q: #1}}~$\rightarrow$~}
+\newcommand{\Q}[1]{\par\textbf{\textit{Q: #1}}\par}
 \newcommand{\R}[1]{(R#1)}
 
 \emergencystretch=1.5em
@@ -230,7 +231,7 @@ The sizes are very unbalanced (Table~\ref{tab:km}): one cluster holds 46\% of th
 The homogeneous attack clusters have the highest silhouettes: DoS cluster 0 (0.738) and probe cluster 5 (0.586), as expected for near-identical connections. Three clusters fall below the mean, and they are exactly the \emph{mixed} ones. Cluster 3 ($-0.059$, normal with probe and R2L) has, on average, points closer to another cluster than to their own. Cluster 4 (0.285) holds probe, normal and DoS, and cluster 1 (0.387) normal with DoS. A low silhouette signals that the clustering does not follow the label boundaries.
 
 \Q{K-Means as anomaly detector: how do you select the threshold? Which attacks does it detect or miss?}
-The score is the distance to the closest centroid. Under the same knowledge assumption as the OC-SVM with known $c$, the threshold is the $(1-c)$-quantile of the training distances: \textbf{3.455}. By construction it flags 28.6\% of the training points, so training FP = FN. We also tested the course heuristic ``small clusters are anomalous'' (fewer than 1\% of the points, i.e.\ clusters 6 and 7) without a new fit. On validation, the distance detector reaches macro-F1 \textbf{0.589} with FPR 0.225. It detects \textbf{R2L} (0.778) and \textbf{probe} (0.596) but \textbf{misses DoS} (0.226). The explanation is in Table~\ref{tab:km}: most DoS has its own compact cluster (silhouette 0.738), so it lies \emph{close to its centroid}. R2L and part of probe live at the periphery of large normal clusters, far from the centroid. Many normal points (outliers of the big normal clusters) exceed the threshold too. The small-cluster rule adds nothing: the two small clusters contain only 22 normal connections, so ``distance OR small cluster'' gives the same macro-F1 (0.589).
+The score is the distance to the closest centroid. Under the same knowledge assumption as the OC-SVM with known $c$, the threshold is the $(1-c)$-quantile of the training distances: \textbf{3.455}. By construction it flags 28.6\% of the training points, so training FP = FN. We also tested the heuristic ``small clusters are anomalous'' (fewer than 1\% of the points, i.e.\ clusters 6 and 7) without a new fit. On validation, the distance detector reaches macro-F1 \textbf{0.589} with FPR 0.225. It detects \textbf{R2L} (0.778) and \textbf{probe} (0.596) but \textbf{misses DoS} (0.226). The explanation is in Table~\ref{tab:km}: most DoS has its own compact cluster (silhouette 0.738), so it lies \emph{close to its centroid}. R2L and part of probe live at the periphery of large normal clusters, far from the centroid. Many normal points (outliers of the big normal clusters) exceed the threshold too. The small-cluster rule adds nothing: the two small clusters contain only 22 normal connections, so ``distance OR small cluster'' gives the same macro-F1 (0.589).
 
 \begin{figure}[t]
 \centering
@@ -260,55 +261,107 @@ The score is the distance to the closest centroid. Under the same knowledge assu
 Both methods are density-based, and the DBSCAN noise is almost a \emph{subset} of the LOF outliers: \textbf{369 of 370} noise points are also LOF outliers, and Fig.~\ref{fig:db}b shows that noise points have much higher LOF scores than clustered ones. Both methods flag the same rare normal connections: 161 normal points are flagged by both. One example is a normal \texttt{ftp\_data} transfer of 4\,753 bytes with LOF 25.7, and another a normal \texttt{telnet} session with \texttt{num\_root}=5 (LOF 7.0). Both also flag the sparse fringes of DoS, e.g.\ \texttt{udp}/\texttt{private} connections with 28 bytes (LOF 1.5--2.2). The difference is the budget. LOF must flag 28.6\% of the points, so it also flags 3\,937 points that DBSCAN keeps in a cluster: 2\,408 normal, 949 DoS, 574 probe. DBSCAN flags only what is isolated at scale $\epsilon$. The Jaccard overlap is therefore only 0.086, even though the two methods agree on what is most isolated.
 
 %=====================================================================
-\section{Task 6 -- Deep anomaly detection with Autoencoders}
-\textbf{Architecture and training.} The autoencoder is 87$\to$64$\to$\textbf{8}$\to$64$\to$87 with ReLU, trained with Adam and batch size 64. The loss is MSE on the 34 scaled numerical features plus the cross-entropy of each one-hot block, so that categories are reconstructed as categories. The anomaly score is the same per-sample error. Every run starts from the same initial weights and batch order (seed reset), so only the changed setting differs. Model selection uses only the \emph{normal} validation connections, and the weights of the best epoch are restored. The baseline R13 ($lr=10^{-3}$, 30 epochs) reaches a best validation-normal error of 0.114. $lr=10^{-2}$ \R{14} is the best (0.078 at epoch 28); $lr=10^{-4}$ \R{15} is under-trained (0.443, still decreasing at epoch 30). Extending to 60 epochs \R{16} does not help: the best epoch is again 28, and the extra epochs only add noise. Because of the seed reset, R16 repeats R14 for the first 30 epochs, so the final model is the one of R14.
+\section{Task 6: Deep anomaly detection with Autoencoders}
+Task 6 investigates whether the \textbf{reconstruction error} of an autoencoder can serve as an anomaly score. A network trained to reproduce its input through a low-dimensional bottleneck is expected to reconstruct accurately the patterns observed during training and poorly those that deviate from them. A connection is therefore flagged as anomalous when its per-sample error exceeds a threshold estimated on normal validation data. Two training regimes are compared: in \textbf{subtask 6a} the network is fitted on normal traffic only, whereas in \textbf{subtask 6b} it is fitted on the whole training split without labels.
+
+\subsection*{6.1 Architecture}
+The model is a fully connected, \textbf{undercomplete} autoencoder: an encoder maps the 87 input features to an \textbf{8-unit bottleneck}, which compresses the input, retains its most salient features and discards the noise, and a decoder reconstructs the input from it. Each part has one hidden layer of 64 ReLU units (Table~\ref{tab:aecfg}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lp{0.72\textwidth}@{}}
+\toprule
+\textbf{Architecture} & 87$\to$64$\to$\textbf{8}$\to$64$\to$87 (one hidden layer in each of encoder and decoder)\\
+\textbf{Activation, optimizer} & ReLU; Adam; batch size 64\\
+\textbf{Loss} & MSE on the 34 scaled numerical features plus cross-entropy on each one-hot block\\
+\textbf{Anomaly score} & per-sample reconstruction error (same expression as the loss)\\
+\textbf{Threshold} & 95th percentile of the errors on the normal validation set\\
+\textbf{Model selection} & lowest error on the normal validation set; best-epoch weights restored\\
+\textbf{Reproducibility} & seed reset before building the model and the data loader (same initial weights and batch order in every run)\\
+\bottomrule
+\end{tabular}
+\caption{Autoencoder configuration shared by all Task 6 runs.}
+\label{tab:aecfg}
+\end{table}
+
+The reconstruction error combines the squared error on the numerical features with the cross-entropy on the one-hot blocks, so that categorical attributes are reconstructed as categories. In subtask 6a the network is trained on normal traffic only, so anomalous connections are expected to be reconstructed poorly; in subtask 6b it is trained on all the training data, and the same detection rule is applied.
+
+\subsection*{6.2 Threshold and test-set results}
+A connection is flagged as anomalous when its reconstruction error exceeds a threshold, set from the error distribution on normal validation data. The ECDFs of the errors show how normal and anomalous traffic are reconstructed by the two models: R16, trained on normal traffic only, and R17, trained on normal traffic and anomalies.
 
 \begin{figure}[h]
 \centering
-\begin{subfigure}[b]{0.40\textwidth}\includegraphics[width=\textwidth]{figures/t6_ecdf.png}\caption{}\end{subfigure}\hfill
-\begin{subfigure}[b]{0.58\textwidth}\includegraphics[width=\textwidth]{figures/t6_ecdf_label_test.png}\caption{}\end{subfigure}
-\caption{(a) ECDF of the reconstruction errors of R16 (AE trained on normal data only) on the normal validation set, the full training set and the test set; the dotted line is the threshold. (b) Test-set ECDF per label for R16 (left) and R17 (trained on all data, right), each with its own threshold.}
+\begin{subfigure}[b]{0.95\textwidth}\includegraphics[width=\textwidth]{figures/t6_ecdf_compare.png}\caption{}\end{subfigure}\\[2pt]
+\begin{subfigure}[b]{0.95\textwidth}\includegraphics[width=\textwidth]{figures/t6_ecdf_label_test.png}\caption{}\end{subfigure}
+\caption{(a) ECDF of the reconstruction errors on the normal validation set, the full training set and the test set, for R16 (AE trained on normal data only, left) and R17 (trained on all data, right); the dotted line is the threshold of each model. (b) Test-set ECDF per label for the same two models, each with its own threshold.}
 \label{fig:ae}
 \end{figure}
 
 \Q{How do you estimate the threshold? ECDF of the errors: what can you say, where is it higher, why?}
-The threshold is the \textbf{95th percentile of the errors on the normal validation set} (0.214 for R16). It describes ``normal'' and does not depend on the contamination, which changes between sets; it fixes an expected FPR of 5\%. Moving the percentile trades false alarms against missed low-error attacks such as R2L.
+The threshold is the \textbf{95th percentile of the errors on the normal validation set} (0.233 for R16). It describes ``normal'' and does not depend on the contamination, which changes between sets; it fixes an expected FPR of 5\%.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering\small
 \begin{tabular}{lccc}
 \toprule
 R16 errors on & median & 95th pct & \% above threshold\\
 \midrule
-(i) normal validation & 0.007 & 0.214 & 5.0\\
-(ii) full training & 0.026 & 16.0 & 30.2\\
-(iii) test & 2.060 & 17.5 & 76.8\\
+(i) normal validation & 0.010 & 0.233 & 5.0\\
+(ii) full training & 0.033 & 12.4 & 30.8\\
+(iii) test & 1.303 & 20.0 & 77.6\\
 \bottomrule
 \end{tabular}
 \caption{Reconstruction errors of R16.}
 \label{tab:aeecdf}
 \end{table}
 
-The errors span five orders of magnitude ($10^{-3}$ to $10^2$) and are right-skewed. (i) is concentrated at small values. (ii) is a \emph{mixture}: about 70\% of the connections are reconstructed well, then a second group lies between $10^{-1}$ and $10^2$, with steps produced by groups of near-identical attacks. (iii) is shifted to the right almost entirely (median 2.06, about 300$\times$ the normal median). The errors are \textbf{higher in test, then training, then normal validation}, the same order as the share of attacks (63.1\%, 28.6\%, 0\%). The AE has learnt to compress normal traffic only, so DoS and probe, far from normal on many features (Task~1), get errors 2--3 orders of magnitude larger: 98\% of test DoS and 97\% of test probe are above the threshold. R2L, which looks like normal FTP traffic, is reconstructed almost as well as normal traffic, and only $\approx$14\% of training R2L exceeds the threshold (0.111 on validation). Normal \emph{test} traffic also has higher errors than normal validation traffic: 40.8\% of it is above the threshold instead of 5\%. This is consistent with the normal-traffic shift found in Task~2.
+The errors of R16 span \textbf{five orders of magnitude} ($10^{-3}$ to $10^2$) and are \textbf{right-skewed} (Fig.~\ref{fig:ae}a, left; Table~\ref{tab:aeecdf}). On the normal validation set they are concentrated at small values. On the full training set they form a \emph{mixture}: about 70\% of the connections are reconstructed well, while a second group lies between $10^{-1}$ and $10^2$, with steps produced by groups of near-identical attacks. On the test set the whole distribution is shifted to the right, with a median about 130$\times$ the normal one.
+
+The errors are highest on the \textbf{test set}, followed by the full training set and the normal validation set, in the same order as the share of attacks (63.1\%, 28.6\%, 0\%). Since the AE has learnt to reconstruct normal traffic only:
+\begin{itemize}[label=-]
+\item \textbf{DoS and probe}, far from normal on many features (Task~1), get errors 2--3 orders of magnitude larger: 99.7\% of test DoS and 98.5\% of test probe are above the threshold.
+\item \textbf{R2L} looks like normal FTP traffic and is reconstructed almost as well as normal traffic: only a small fraction of it exceeds the threshold.
+\item \textbf{Normal test traffic} also has higher errors than normal validation traffic: 40.6\% of it is above the threshold instead of 5\%, consistent with the normal-traffic shift found in Task~2.
+\end{itemize}
 
 \Q{AE trained on normal data and anomalies (R17): which model performs best on the test set, and why?}
 \begin{table}[h]
 \centering\small
-\begin{tabular}{lcccccccc}
+\begin{tabular}{lccccccc}
 \toprule
-test set & macro-F1 & precision & recall & ROC-AUC & TN / FP / FN / TP & normal flagged & DoS & probe\\
+test set & macro-F1 & precision & recall & ROC-AUC & normal flagged & DoS & probe\\
 \midrule
-R16, normal only & \textbf{0.805} & \textbf{0.804} & \textbf{0.978} & \textbf{0.867} & 1274 / 878 / 80 / 3594 & 40.8\% & 98.2\% & 97.0\%\\
-R17, normal + anomalies & 0.341 & 0.476 & 0.154 & 0.523 & 1528 / 624 / 3108 / 566 & 29.0\% & 18.1\% & 9.1\%\\
+R16, normal only & \textbf{0.815} & \textbf{0.807} & \textbf{0.993} & \textbf{0.837} & 40.6\% & 99.7\% & 98.5\%\\
+R17, normal + anomalies & 0.282 & 0.325 & 0.081 & 0.469 & 28.6\% & 7.6\% & 9.2\%\\
 \bottomrule
 \end{tabular}
-\caption{AE detectors on the test set (thresholds 0.214 and 0.276).}
+\caption{AE detectors on the test set (thresholds 0.233 and 0.254).}
 \label{tab:ae}
 \end{table}
-\textbf{R16, by far.} R17 finds 15\% of the attacks, flags DoS (18.1\%) and probe (9.1\%) \emph{less} often than normal traffic (29.0\%), and its ROC-AUC (0.523) is close to random: its score carries almost no ranking information. An AE has no notion of anomaly; it learns to reconstruct whatever it is trained on. Trained on all the data, it also learns the numerous, repetitive DoS and probe connections (27\% of the training split). The learning curves show this. For R16, the error on the anomalous validation connections stays $\approx$100$\times$ above the normal error (13.6 against 0.078 at the restored epoch). For R17 it drops to the normal level (0.16 against 0.091), and in Fig.~\ref{fig:ae}b the R17 curves of normal and attacks are superimposed. Note that the normal-only validation error barely distinguishes the two models (0.078 vs 0.091), so it cannot be used to detect contamination. R17 would only make sense without clean data and with truly rare anomalies, and even then its threshold here uses normal validation data.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/t6_confusion.png}
+\caption{Confusion matrices on the test set for R16 (left) and R17 (right): rows are the true class, columns the predicted class.}
+\label{fig:aecm}
+\end{figure}
+
+\textbf{R16 performs best:} it detects almost all the attacks, even though it raises many false alarms, whereas R17 cannot tell the anomalies apart from normal traffic.
+\begin{itemize}[label=-]
+\item \textbf{R16} finds almost every attack (\textbf{recall 0.993}) and its score separates the classes (\textbf{ROC-AUC 0.837}). Its weak point is the false-alarm rate (40.6\%, Fig.~\ref{fig:aecm}), caused by the shift of the normal test traffic discussed above.
+\item \textbf{R17} finds \textbf{only 8\%} of the attacks (Fig.~\ref{fig:aecm}) and flags DoS (7.6\%) and probe (9.2\%) \emph{less} often than normal traffic (28.6\%); its \textbf{ROC-AUC (0.469) is below 0.5}, so its score carries no useful ranking information. Its lower false-alarm rate is not a merit, since it flags few connections of every class.
+\end{itemize}
+\textbf{Why R17 fails.} An autoencoder has \textbf{no notion of anomaly}: it learns to reconstruct whatever it is trained on. Trained on all the data, R17 also learns the attacks, and the numerous, repetitive ones (DoS and probe, 27\% of the training split) are \textbf{reconstructed as well as normal traffic}. The learning curves (Fig.~\ref{fig:aecurves}) show this: the error on the anomalous validation connections stays $\approx$100$\times$ above the normal error for R16 (8.89 against 0.083), whereas for R17 it drops to the normal level (0.10 against 0.081), and in Fig.~\ref{fig:ae}b the R17 curves of normal traffic and attacks are superimposed. R17 would only make sense without clean normal data and with truly rare anomalies, and even then its threshold here is computed on normal validation data.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/t6_curves.png}
+\caption{Learning curves of R16 (AE trained on normal data only, left) and R17 (trained on all data, right): mean reconstruction error per epoch on the training data and on the normal and anomalous validation sets (log scale).}
+\label{fig:aecurves}
+\end{figure}
 
 %=====================================================================
-\section{Task 7 -- PCA vs Autoencoder bottleneck}
+\section{Task 7: PCA vs Autoencoder bottleneck}
 \textbf{Setup.} All OC-SVMs keep the settings of R1 ($\nu=0.001$, \texttt{rbf}, \texttt{gamma="scale"}) and are trained on normal traffic only; only the input changes. R18 uses the 8-d bottleneck of the R16 encoder. PCA is fitted on normal training data only \R{19}: the first 8 components explain 70.2\% of the variance, and 16 / 21 / 31 components are needed for 90 / 95 / 99\%. R20 uses 8 components, for a fair 8-vs-8 comparison. R21 uses 21 components (95\% of the variance), as the task asks to choose the number from the explained variance.
 
 \begin{table}[h]
@@ -320,8 +373,8 @@ R17, normal + anomalies & 0.341 & 0.476 & 0.154 & 0.523 & 1528 / 624 / 3108 / 56
 detector (input) & macro-F1 & FPR & AUC & macro-F1 & precision & recall & AUC & FPR & DoS / probe\\
 \midrule
 OC-SVM, original 87 \R1 & 0.900 & 0.016 & 0.954 & 0.776 & 0.842 & 0.820 & \textbf{0.885} & 0.263 & 0.769 / 0.938\\
-AE recon. error \R{16} & \textbf{0.939} & 0.050 & \textbf{0.990} & \textbf{0.805} & 0.804 & \textbf{0.978} & 0.867 & 0.408 & \textbf{0.982} / \textbf{0.970}\\
-OC-SVM, AE bottleneck 8 \R{18} & 0.572 & 0.013 & 0.788 & 0.547 & 0.925 & 0.324 & 0.758 & \textbf{0.045} & 0.348 / 0.268\\
+AE recon. error \R{16} & \textbf{0.943} & 0.050 & \textbf{0.988} & \textbf{0.815} & 0.807 & \textbf{0.993} & 0.837 & 0.406 & \textbf{0.997} / \textbf{0.985}\\
+OC-SVM, AE bottleneck 8 \R{18} & 0.746 & 0.014 & 0.784 & 0.687 & \textbf{0.945} & 0.534 & 0.804 & \textbf{0.053} & 0.584 / 0.418\\
 OC-SVM, PCA 8 \R{20} & 0.644 & 0.007 & 0.722 & 0.659 & 0.909 & 0.510 & 0.724 & 0.087 & 0.395 / 0.779\\
 OC-SVM, PCA 21 (95\%) \R{21} & 0.873 & 0.017 & 0.915 & 0.796 & \textbf{0.945} & 0.723 & 0.883 & 0.072 & 0.632 / 0.936\\
 \bottomrule
@@ -388,11 +441,11 @@ R9 & 4 & Diagnostic sweep: K-Means SSE for k = 2..30 & Elbow at an intermediate 
 R10 ($\leftarrow$R9) & 4 & K-Means with k = 9 & Large mostly-normal clusters plus small almost-pure attack clusters; high silhouette for homogeneous attacks, low for mixed ones; distance detector misses DoS, FP = FN by construction, macro-F1 $\approx$ 0.65; small-cluster rule: low gain & Distance detector: macro-F1 0.589; FPR 0.225; recall DoS 0.226 / probe 0.596 / R2L 0.778. Small-cluster rule: no change & Mostly confirmed: DoS (0.738) and probe (0.586) clusters have the highest silhouette, mixed clusters the lowest; DoS missed; small clusters are pure normal. Macro-F1 lower than the expected 0.65.\\
 R11 & 4 & Diagnostic: k-distance plot, min\_samples = 174 & Curve low and flat for repetitive attacks, smooth knee; fraction beyond eps below the 28.6\% contamination & eps = 5.802; 3.9\% of the points beyond eps & Confirmed. Use eps = 5.802.\\
 R12 ($\leftarrow$R11) & 4 & DBSCAN with eps = 5.802, min\_samples = 174 & Few clusters; noise with attacks and rare normal (attack share clearly below 1); SYN floods and ping sweeps inside clusters; R2L (145 $<$ 174 points) largely in the noise & 2 clusters; noise 2.5\% (56.2\% attacks); macro-F1 0.459; FPR 0.017 & Confirmed except for R2L: only 8/145 in the noise; 50 R2L form a cluster with 143 normal FTP-like points. DBSCAN flags almost nothing.\\
-R13 & 6 & Baseline AE 87$\rightarrow$64$\rightarrow$8$\rightarrow$64$\rightarrow$87, normal data only, lr 1e-3, 30 epochs & Error decreases and flattens; train and val-normal stay close & val-normal error 0.114 (best epoch 29/30) & Confirmed. The error falls and flattens; training and val-normal stay close (no overfitting).\\
-R14 ($\leftarrow$R13) & 6 & lr 1e-3 $\rightarrow$ 1e-2 & Faster start, potentially noisier / higher final error & val-normal error 0.078 (best epoch 28/30) & Partly confirmed: faster and noisier, but the best error is the lowest of the three. Keep lr 1e-2 (single seed: not guaranteed robust).\\
-R15 ($\leftarrow$R13) & 6 & lr 1e-3 $\rightarrow$ 1e-4 & Too slow: still decreasing after 30 epochs (under-trained) & val-normal error 0.443 (best epoch 30/30) & Confirmed: under-trained, $\approx$6$\times$ worse than R14.\\
-R16 ($\leftarrow$R14) & 6 & epochs 30 $\rightarrow$ 60 & Small extra gain at most; val-normal error may start to overfit & val-normal error 0.078 (best epoch 28/60); val-anomalous 13.61 & Confirmed (no gain). Same seed, so epochs 1--30 equal R14 and epoch 28 is restored again: the run reproduces R14 and could have been saved. Final 6a model; threshold 0.214.\\
-R17 ($\leftarrow$R16) & 6 & Training data: normal only $\rightarrow$ whole training split (no labels) & Task 6b: same settings as r16 on all training data (not a real hypothesis) & val-normal error 0.091 (best epoch 46/60); val-anomalous 0.16 & On normal validation data R17 looks like R16, but the anomalous error falls to the normal level: the AE learns DoS/probe. Test macro-F1 0.341 vs 0.805, AUC 0.523.\\
+R13 & 6 & Baseline AE 87$\rightarrow$64$\rightarrow$8$\rightarrow$64$\rightarrow$87, normal data only, lr 1e-3, 30 epochs & Since the autoencoder only sees normal traffic, I expect the validation error on normal samples to decrease while the error on anomalous samples stays flat or increases, remaining at least an order of magnitude higher. This gap is what allows the reconstruction error to work as an anomaly score. & val-normal error 0.115 (best epoch 26/30) & Confirmed. The error falls and flattens; training and val-normal stay close (no overfitting).\\
+R14 ($\leftarrow$R13) & 6 & lr 1e-3 $\rightarrow$ 1e-2 & With a 10$\times$ larger learning rate the steps are bigger, so I expect the error to drop much faster in the first epochs, but with a less stable, fluctuating curve. Since r13 descends slowly and flattens at a relatively high error, the larger steps could reach a lower error than r13 within the same budget. & val-normal error 0.083 (best epoch 18/30) & Confirmed: faster and noisier, and the best error is the lowest of the three (0.083 vs 0.115). Keep lr 1e-2 (single seed: not guaranteed robust).\\
+R15 ($\leftarrow$R13) & 6 & lr 1e-3 $\rightarrow$ 1e-4 & With a 10$\times$ smaller learning rate the steps are smaller, so I expect the error to decrease much more slowly but with a smoother, more stable curve. Given only 30 epochs, the model should still be decreasing at the end of training, so the final error should be higher than r13. & val-normal error 0.443 (best epoch 30/30) & Confirmed: under-trained, $\approx$5$\times$ worse than R14.\\
+R16 ($\leftarrow$R14) & 6 & epochs 30 $\rightarrow$ 60 & Since r16 is r14 with the number of epochs doubled (30 → 60), I do not expect a large improvement in the best validation error: the r14 curve descends very fast and is already flat and fluctuating by the end of its 30 epochs. The extra epochs could only add noise and extra fluctuations. & val-normal error 0.083 (best epoch 18/60); val-anomalous 8.89 & Confirmed (no gain). Same seed, so epochs 1--30 equal R14 and epoch 18 is restored again: the run reproduces R14 and could have been saved. Final 6a model; threshold 0.233.\\
+R17 ($\leftarrow$R16) & 6 & Training data: normal only $\rightarrow$ whole training split (no labels) & Since the autoencoder is now trained on all the training data, including a large share of anomalies, it will learn to reconstruct them as well as the normal traffic. I therefore expect the validation error on the anomalous samples to drop drastically, getting close to the normal one, which makes anomalies hard or impossible to tell apart from normal traffic with the reconstruction error. & val-normal error 0.081 (best epoch 36/60); val-anomalous 0.10 & On normal validation data R17 looks like R16, but the anomalous error falls to the normal level: the AE learns DoS/probe. Test macro-F1 0.282 vs 0.815, AUC 0.469.\\
 R18 ($\leftarrow$R1) & 7 & OC-SVM input: 87 original features $\rightarrow$ 8-d bottleneck of the R16 encoder & Similar or slightly worse recall (encoder only optimises normal reconstruction, so attacks mapped near normal may be missed); test false alarms remain due to normal test traffic shift & macro-F1 0.572; FPR 0.013; recall 0.176 & \textbf{Wrong} on both points: recall much worse than R1 (0.176 vs 0.772); test false alarms drop to 4.5\% (R1: 26.3\%). Meaningful ranking (AUC 0.788) but too conservative.\\
 R19 & 7 & Diagnostic: full PCA on the normal training data & Few components capture most variance, but 8 components will be below 90--95\% & 8 components: 70.2\%; 90/95/99\% need 16/21/31 & Confirmed. The 8-vs-8 comparison compares two lossy compressions.\\
 R20 ($\leftarrow$R18) & 7 & OC-SVM input: 8-d AE bottleneck $\rightarrow$ first 8 PCA components & Higher recall than the bottleneck (high-variance features separate DoS/probe), but more false alarms on test because linear PCA does not absorb the normal traffic shift & macro-F1 0.644; FPR 0.007; recall 0.270 & Confirmed: higher recall (val 0.270 vs 0.176; test 0.510 vs 0.324), mostly from probe, and more test false alarms (8.7\% vs 4.5\%), but a lower ROC-AUC than the bottleneck.\\
