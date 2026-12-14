@@ -1,0 +1,79 @@
+\documentclass[10pt]{article}
+% 9pt body text (the template is single-column, article, 9pt, 1in margins)
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\makeatletter
+\renewcommand\normalsize{\@setfontsize\normalsize{9}{10.8}%
+  \abovedisplayskip 6pt plus 2pt minus 3pt \belowdisplayskip \abovedisplayskip}
+\renewcommand\small{\@setfontsize\small{8}{9.5}}
+\renewcommand\footnotesize{\@setfontsize\footnotesize{7.5}{9}}
+\renewcommand\scriptsize{\@setfontsize\scriptsize{7}{8}}
+\renewcommand\large{\@setfontsize\large{10.5}{12.5}}
+\renewcommand\Large{\@setfontsize\Large{12}{14}}
+\makeatother
+
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+\setlength{\textfloatsep}{6pt plus 2pt}
+\setlength{\floatsep}{5pt plus 2pt}
+\setlength{\intextsep}{5pt plus 2pt}
+
+\newcommand{\Q}[1]{\par\textbf{\textit{Q: #1}}\par}
+\newcommand{\R}[1]{(R#1)}
+
+\emergencystretch=1.5em
+\begin{document}
+\normalsize
+
+\begin{center}
+{\Large\textbf{Lab 3: Supervised vs Unsupervised Anomaly Detection}}\\[3pt]
+AI and Cybersecurity\\
+Group 9\\[3pt]
+Antonio Amendolara, s364109 \quad Andrea Bruno, s359688\\
+Alberto Mercurelli, s360214 \quad Emanuele Tocci, s363290
+\end{center}
+
+This lab studies how to detect attacks on network connections by treating them as \textbf{anomalies}, with methods that need little or no knowledge of which traffic is malicious. Each connection is described by 41 features and labelled as normal or as one of three attack types (DoS, probe, R2L). We compare the \textbf{One-Class SVM} (Task~2), the \textbf{Local Outlier Factor} (Task~3), \textbf{K-Means and DBSCAN} (Task~4), \textbf{autoencoders} (Task~6) and two low-dimensional representations, \textbf{PCA and the autoencoder bottleneck} (Task~7), and we put all the methods side by side in a final comparison. The question that runs through the tasks is how much must be known about normal traffic, and whether attacks always look like anomalies.
+
+\textbf{Setup common to all tasks.} We split \texttt{Lab3\_train.csv} into 80\% training / 20\% validation, \emph{stratified on the attack label} (so the 181 R2L connections appear in both: 145/36), with seed 42. The test set is used only where a task asks for it. Labels are never passed to \texttt{fit}: they only build the training subsets and evaluate. Our main metric is the binary macro-F1, reported together with the false-positive rate (FPR, normal traffic flagged), the recall of each attack type, and the threshold-free ROC-AUC. Every training run has an ID (R1--R21) that matches a Markdown header in the notebook and a row of the logbook (Appendix~A). We used \textbf{21 of the $\sim$25 runs} in the budget.
+
+%=====================================================================
+% Each task lives in its own file in sections/. To update a task, replace
+% its file (it must contain only the \section{...} and its content, no
+% preamble) and recompile this file.
+%=====================================================================
+\input{sections/task1}
+
+\input{sections/task2}
+
+\input{sections/task3}
+
+\input{sections/task4}
+
+\input{sections/task6}
+
+\input{sections/task7}
+
+\input{sections/comparison}
+
+%=====================================================================
+\clearpage
+\appendix
+\input{sections/logbook}
+
+\end{document}

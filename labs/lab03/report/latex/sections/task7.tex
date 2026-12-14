@@ -1,0 +1,62 @@
+\section{Task 7: PCA vs Autoencoder bottleneck}
+Task 7 compares two low-dimensional representations of the normal traffic as input of a One-Class SVM: the \textbf{8-dimensional bottleneck} of the autoencoder selected in Task 6 (\textbf{subtask 7a}) and \textbf{PCA} (\textbf{subtask 7b}). Every detector is an OC-SVM with the settings of R1 ($\nu=0.001$, \texttt{rbf}, \texttt{gamma="scale"}) trained on normal traffic only, so that only the input representation changes.
+
+\subsection*{7.1 Representations}
+The input of the OC-SVM is always the same connection, with 87 features, compressed into a few dimensions in two different ways. In \textbf{7a} (R18) the compression is learnt by the autoencoder of Task 6: the OC-SVM is trained on the 8-dimensional output of the R16 encoder. In \textbf{7b} the compression is a PCA, a linear projection fitted on the normal training data. PCA requires choosing the number of components, so R19 first fits a full PCA, without any detector, and reads the explained variance: since many features are correlated, 8 components already explain \textbf{70.2\%} of the variance, and 16, \textbf{21} and 31 are needed for 90\%, 95\% and 99\%. Table~\ref{tab:t7in} lists the input of the three detectors.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}llcp{0.45\textwidth}@{}}
+\toprule
+Run & representation & dimensions & choice\\
+\midrule
+R18 & AE bottleneck (R16 encoder) & 8 & output of the encoder selected in Task 6\\
+R20 & PCA & 8 & size of the bottleneck, for an 8-vs-8 comparison with R18\\
+R21 & PCA & 21 & number of components that explains 95\% of the variance (R19)\\
+\bottomrule
+\end{tabular}
+\caption{Input of the OC-SVM in Task 7.}
+\label{tab:t7in}
+\end{table}
+
+A t-SNE map shows in two dimensions how each representation arranges the validation connections (original features, PCA with 8 and 21 components, AE bottleneck), to see whether normal traffic and attacks stay separated (Fig.~\ref{fig:t7tsne}). The validation set is used because it contains R2L, which is absent from the test set.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/t7_tsne.png}
+\caption{t-SNE (perplexity 30) of the same validation connections in four representations: original features, PCA with 8 components, PCA with 21 components, and the AE bottleneck (8). Colour = attack label.}
+\label{fig:t7tsne}
+\end{figure}
+
+In the four maps \textbf{DoS and probe stay mostly in groups separated from the normal mass}, and the differences between the representations are small. In the original features and in PCA-21 the groups are compact and well separated. In PCA-8 the DoS remain a separate, more spread-out group, while the probe groups are more fragmented and some lie close to normal points. In the AE bottleneck the attack groups are smaller and more scattered, and several probe groups are close to normal regions. R2L is a tiny group among the normal points in every representation. The maps do not rank the representations; the detector results do.
+
+\subsection*{7.2 Test-set results}
+Table~\ref{tab:t7} compares the three OC-SVMs of Task 7 with the best original OC-SVM (R1) and the AE reconstruction error (R16), on the validation and the test set.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lccccccccc}
+\toprule
+ & \multicolumn{3}{c}{validation} & \multicolumn{6}{c}{test}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-10}
+detector (input) & macro-F1 & FPR & AUC & macro-F1 & precision & recall & AUC & FPR & DoS / probe\\
+\midrule
+OC-SVM, original 87 \R1 & 0.900 & 0.016 & 0.954 & 0.776 & 0.842 & 0.820 & \textbf{0.885} & 0.263 & 0.769 / 0.938\\
+AE recon. error \R{16} & \textbf{0.943} & 0.050 & \textbf{0.988} & \textbf{0.815} & 0.807 & \textbf{0.993} & 0.837 & 0.406 & \textbf{0.997} / \textbf{0.985}\\
+OC-SVM, AE bottleneck 8 \R{18} & 0.746 & 0.014 & 0.784 & 0.687 & \textbf{0.945} & 0.534 & 0.804 & \textbf{0.053} & 0.584 / 0.418\\
+OC-SVM, PCA 8 \R{20} & 0.644 & 0.007 & 0.722 & 0.659 & 0.909 & 0.510 & 0.724 & 0.087 & 0.395 / 0.779\\
+OC-SVM, PCA 21 (95\%) \R{21} & 0.873 & 0.017 & 0.915 & 0.796 & \textbf{0.945} & 0.723 & 0.883 & 0.072 & 0.632 / 0.936\\
+\bottomrule
+\end{tabular}
+\caption{Detectors trained on normal traffic only, on validation and test. The AE threshold is fitted on the normal validation set, so its validation FPR is 0.05 by construction.}
+\label{tab:t7}
+\end{table}
+
+\Q{Compare the two OC-SVMs with the best original OC-SVM and the AE reconstruction error. Which is the best method overall? Are the AE representations meaningful?}
+The best method on the test set by macro-F1 is the \textbf{AE reconstruction error} (R16: 0.815, recall 0.993), at the price of the highest false-alarm rate (40.6\%). The OC-SVM on \textbf{PCA with 21 components} (R21) is a close second (0.796) with only 7.2\% false alarms. The AE representations are \textbf{meaningful}: at equal dimension (8) the bottleneck is better than PCA, but 8 numbers lose much of what separates the attacks.
+
+\textbf{AE-8 (R18) vs PCA-8 (R20).} The bottleneck is \textbf{better overall} (macro-F1 0.687 vs 0.659, ROC-AUC 0.804 vs 0.724), with fewer false alarms (5.3\% vs 8.7\%). The two inputs keep different information: the bottleneck finds more DoS (58.4\% vs 39.5\%) but far fewer probes (41.8\% vs 77.9\%).
+
+\textbf{Are the AE representations meaningful?} Yes, but compressed. Learned from normal traffic only, the bottleneck gives a precision of 0.945 and a ROC-AUC of 0.804. However, both 8-dimensional inputs lose much recall compared with R1 (0.534 and 0.510 vs 0.820): \textbf{only PCA with 21 components matches it}. The t-SNE maps (Fig.~\ref{fig:t7tsne}) are consistent with this: in the bottleneck the attack groups are smaller and more scattered than in the original features.
+
+\textbf{False alarms.} R16 (40.6\%) and R1 (26.3\%) are strongly affected by the shift of the normal test traffic, while the OC-SVMs on compressed inputs flag only 5--9\%. Which method to prefer depends on the cost of a false alarm compared with a missed attack.
