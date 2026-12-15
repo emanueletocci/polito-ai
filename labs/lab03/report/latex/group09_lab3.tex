@@ -2,9 +2,10 @@
 % 9pt body text (the template is single-column, article, 9pt, 1in margins)
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
+\usepackage{amsmath}
 \usepackage{mathptmx}
 \usepackage{graphicx}
-\usepackage{booktabs}
+\usepackage{booktabs}faic 
 \usepackage{tabularx}
 \usepackage{longtable}
 \usepackage{array}
@@ -42,21 +43,18 @@
 
 \begin{center}
 {\Large\textbf{Lab 3: Supervised vs Unsupervised Anomaly Detection}}\\[3pt]
-AI and Cybersecurity\\
+AI \& Cybersecurity\\
 Group 9\\[3pt]
-Antonio Amendolara, s364109 \quad Andrea Bruno, s359688\\
-Alberto Mercurelli, s360214 \quad Emanuele Tocci, s363290
+{\small Antonio Amendolara, s364109 \quad Andrea Bruno, s359688 \quad Alberto Mercurelli, s360214 \quad Emanuele Tocci, s363290}
 \end{center}
 
-This lab studies how to detect attacks on network connections by treating them as \textbf{anomalies}, with methods that need little or no knowledge of which traffic is malicious. Each connection is described by 41 features and labelled as normal or as one of three attack types (DoS, probe, R2L). We compare the \textbf{One-Class SVM} (Task~2), the \textbf{Local Outlier Factor} (Task~3), \textbf{K-Means and DBSCAN} (Task~4), \textbf{autoencoders} (Task~6) and two low-dimensional representations, \textbf{PCA and the autoencoder bottleneck} (Task~7), and we put all the methods side by side in a final comparison. The question that runs through the tasks is how much must be known about normal traffic, and whether attacks always look like anomalies.
-
-\textbf{Setup common to all tasks.} We split \texttt{Lab3\_train.csv} into 80\% training / 20\% validation, \emph{stratified on the attack label} (so the 181 R2L connections appear in both: 145/36), with seed 42. The test set is used only where a task asks for it. Labels are never passed to \texttt{fit}: they only build the training subsets and evaluate. Our main metric is the binary macro-F1, reported together with the false-positive rate (FPR, normal traffic flagged), the recall of each attack type, and the threshold-free ROC-AUC. Every training run has an ID (R1--R21) that matches a Markdown header in the notebook and a row of the logbook (Appendix~A). We used \textbf{21 of the $\sim$25 runs} in the budget.
-
 %=====================================================================
-% Each task lives in its own file in sections/. To update a task, replace
+% Each section lives in its own file in sections/. To update one, replace
 % its file (it must contain only the \section{...} and its content, no
 % preamble) and recompile this file.
 %=====================================================================
+\input{sections/introduction}
+
 \input{sections/task1}
 
 \input{sections/task2}
@@ -69,7 +67,7 @@ This lab studies how to detect attacks on network connections by treating them a
 
 \input{sections/task7}
 
-\input{sections/comparison}
+\input{sections/conclusion}
 
 %=====================================================================
 \clearpage

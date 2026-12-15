@@ -1,1 +1,48 @@
 \section{Task 3: Local Outlier Factor (LOF)}
+\textbf{Setup.} LOF is fitted on the full contaminated training split (Euclidean distance) with \texttt{novelty=True} to score unseen validation and test connections. Under known aggregate contamination (\texttt{contamination=0.2858}), the decision threshold is fixed at the $(1-0.2858)$-quantile of the training scores. In \R8 we sweep four neighbourhood scales, $k=\texttt{n\_neighbors}\in\{5,20,200,2500\}$, and evaluate the selected model on the test set.
+
+\begin{table}[!ht]
+\centering\small\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llcccccccc}
+\toprule
+split & $k$ & threshold & fit (s) & macro-F1 & precision & recall & FPR & ROC-AUC & DoS / probe / R2L \\
+\midrule
+val  & $5$             & 1.150 & 3.41  & 0.490 & 0.274 & 0.311 & 0.329 & 0.469 & 0.309 / 0.312 / 0.333 \\
+val  & $20$            & 1.159 & 2.01  & 0.518 & 0.310 & 0.328 & 0.291 & 0.508 & 0.386 / 0.247 / 0.417 \\
+val  & \textbf{200}    & 1.231 & 3.33  & \textbf{0.569} & \textbf{0.385} & \textbf{0.381} & \textbf{0.243} & 0.552 & \textbf{0.417} / \textbf{0.356} / 0.111 \\
+val  & $2\,500$        & 1.684 & 19.50 & 0.480 & 0.256 & 0.243 & 0.283 & \textbf{0.595} & 0.136 / 0.336 / \textbf{0.806} \\
+\midrule
+test & \textbf{200}    & 1.231 & --    & 0.424 & 0.568 & 0.364 & 0.473 & 0.407 & 0.357 / 0.381 / -- \\
+\bottomrule
+\end{tabular}
+\caption{LOF diagnostic sweep over \texttt{n\_neighbors} on validation \R8 and test-set evaluation of the selected $k=200$ model (precision/recall refer to the anomaly class; test confusion matrix: TN~$=1\,134$, FP~$=1\,018$, FN~$=2\,336$, TP~$=1\,338$; R2L is absent from test).}
+\label{tab:lof}
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/t3_lof_k.png}
+\caption{Diagnostic sweep \R8 across $k\in\{5,20,200,2500\}$. Left: sorted training LOF scores for each $k$ (thresholds in legend; dotted line at LOF~$=1$). Right: validation metrics versus \texttt{n\_neighbors} (selected $k=200$ dashed).}
+\label{fig:lof}
+\end{figure}
+
+\textbf{Selection of \texttt{n\_neighbors}.} We select $k=200$ using validation \textbf{macro-F1} under class imbalance, cross-checked against FPR, ROC-AUC and fit time (Table~\ref{tab:lof}, Fig.~\ref{fig:lof}). Small $k$ ($5$, $20$) ranks near or below random (ROC-AUC 0.469, 0.508). At $k=2\,500$, ROC-AUC (0.595) and R2L recall (0.806) peak, but DoS recall collapses to 0.136 at $\approx6\times$ the compute time. $k=200$ gives the highest macro-F1 (0.569), the highest overall, DoS and probe recall, and the lowest FPR (0.243). Choosing $k$ with validation labels assumes stronger supervision than a strictly unlabelled setting.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.76\textwidth]{figures/t3_lof_test_eval.png}
+\caption{Test-set evaluation of LOF ($k=200$, threshold $1.231$). Left: confusion matrix (rows ground truth, columns LOF output). Right: log-scale ECDF of test LOF scores for normal versus anomalous traffic.}
+\label{fig:loftest}
+\end{figure}
+
+\Q{Can LOF detect the attacks? Explain whether and why the attack samples have lower local density than their neighbours, and discuss how \texttt{n\_neighbors} affects their detection.}
+\textbf{Only weakly and unreliably.} On the test set (Table~\ref{tab:lof}, Fig.~\ref{fig:loftest}), LOF ($k=200$) drops to macro-F1 \textbf{0.424} and threshold-free ROC-AUC \textbf{0.407} (below random): out of 3\,674 attacks, it detects 1\,338 and \textbf{misses 2\,336} (63.6\%; DoS recall 0.357, probe 0.381), while flagging 1\,018 of 2\,152 normal connections (\textbf{FPR 0.473}). Anomaly precision rises mechanically ($0.385\to0.568$) only because attacks are 63.1\% of the test set, whereas our pre-test hypothesis that FPR would stay near $\approx$24\% was \emph{refuted} ($0.243\to0.473$).
+
+\textbf{Why most attacks do \emph{not} have lower local density than their neighbours} (violating LOF's core postulate):
+\begin{itemize}
+\item \emph{Dense DoS and probe bursts self-mask:} flooding (\texttt{serror\_rate}=1, 0 bytes, \texttt{private}/\texttt{S0} or \texttt{ecr\_i}) and scanning (\texttt{eco\_i} sweeps, \texttt{private} scans) consist of hundreds of near-identical vectors (Task~1). Because the train set contains 28.6\% attacks, an attack's neighbours are other points of the \emph{same} burst sharing equally high local density, yielding LOF~$\approx1.0$ (in Fig.~\ref{fig:loftest}, right, nearly 40\% of test anomalies jump vertically at $10^0$).
+\item \emph{R2L overlaps normal FTP except on intermittent content spikes:} R2L shares TCP, \texttt{ftp}/\texttt{ftp\_data}, \texttt{SF}, and \texttt{logged\_in}=1 with normal FTP sessions (Task~1); the $>50\%$ of R2L rows with zero \texttt{hot}/\texttt{is\_guest\_login} share the exact local density of normal FTP neighbours, while only the subset with extreme content values sits locally apart.
+\item \emph{Rare and shifted normal traffic is locally sparser than attacks:} legitimate admin sessions (non-zero \texttt{root\_shell}, \texttt{num\_root}) sit in sparse tails of the train set (LOF~$\gg1$). On test set, the normal-traffic shift towards \texttt{udp}/\texttt{private} (Task~2.3: \texttt{private} jumps from 1.5\% to 38.8\% of normal traffic) lands hundreds of legitimate connections in sparse regions of the training reference: in Fig.~\ref{fig:loftest} (right), the green normal ECDF is shifted to the right of (i.e.\ below) the red anomalous curve across most of the range, meaning normal test traffic receives larger LOF scores than attacks, doubling FPR and inverting ROC-AUC below 0.5.
+\end{itemize}
+
+\textbf{How \texttt{n\_neighbors} affects detection.} With small $k$ ($5$ or $20$), neighbourhoods stay inside repetitive DoS and probe bursts, so their LOF stays near 1 while isolated normal points are flagged; at $k=20$ R2L still reaches 0.417 recall because the subset with large \texttt{hot}/\texttt{is\_guest\_login} values (Table~\ref{tab:signatures}) stands out locally. At $k=200$ the neighbourhood outgrows medium DoS and probe sub-clusters, but it also exceeds the 145 training R2L points, so R2L's neighbours are mostly normal \texttt{ftp} traffic and its recall drops to 0.111. At $k=2\,500$ the scores of R2L and of small normal groups rise more than those of the compact DoS clusters (2\,330 points): both enter the top 28.6\% (R2L recall 0.806, FPR 0.283), the threshold rises to 1.684 (Fig.~\ref{fig:lof}, left) and DoS stays below it (recall 0.136).

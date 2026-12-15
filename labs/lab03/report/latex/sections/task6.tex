@@ -1,5 +1,5 @@
 \section{Task 6: Deep anomaly detection with Autoencoders}
-Task 6 investigates whether the \textbf{reconstruction error} of an autoencoder can serve as an anomaly score. A network trained to reproduce its input through a low-dimensional bottleneck is expected to reconstruct accurately the patterns observed during training and poorly those that deviate from them. A connection is therefore flagged as anomalous when its per-sample error exceeds a threshold estimated on normal validation data. Two training regimes are compared: in \textbf{subtask 6a} the network is fitted on normal traffic only, whereas in \textbf{subtask 6b} it is fitted on the whole training split without labels.
+Task 6 investigates whether the \textbf{reconstruction error} of an autoencoder can serve as an anomaly score: a network trained through a low-dimensional bottleneck should reconstruct well the patterns seen in training and poorly those that deviate from them. In \textbf{subtask 6a} the network is fitted on normal traffic only; in \textbf{subtask 6b} on the whole training split without labels. A connection is flagged when its error exceeds a threshold estimated on normal validation data.
 
 \subsection*{6.1 Architecture}
 The model is a fully connected, \textbf{undercomplete} autoencoder: an encoder maps the 87 input features to an \textbf{8-unit bottleneck}, which compresses the input, retains its most salient features and discards the noise, and a decoder reconstructs the input from it. Each part has one hidden layer of 64 ReLU units (Table~\ref{tab:aecfg}).
@@ -10,8 +10,7 @@ The model is a fully connected, \textbf{undercomplete} autoencoder: an encoder m
 \toprule
 \textbf{Architecture} & 87$\to$64$\to$\textbf{8}$\to$64$\to$87 (one hidden layer in each of encoder and decoder)\\
 \textbf{Activation, optimizer} & ReLU; Adam; batch size 64\\
-\textbf{Loss} & MSE on the 34 scaled numerical features plus cross-entropy on each one-hot block\\
-\textbf{Anomaly score} & per-sample reconstruction error (same expression as the loss)\\
+\textbf{Loss, anomaly score} & MSE on the 34 scaled numerical features plus cross-entropy on each one-hot block (the per-sample error is the anomaly score)\\
 \textbf{Threshold} & 95th percentile of the errors on the normal validation set\\
 \textbf{Model selection} & lowest error on the normal validation set; best-epoch weights restored\\
 \textbf{Reproducibility} & seed reset before building the model and the data loader (same initial weights and batch order in every run)\\
@@ -21,44 +20,24 @@ The model is a fully connected, \textbf{undercomplete} autoencoder: an encoder m
 \label{tab:aecfg}
 \end{table}
 
-The reconstruction error combines the squared error on the numerical features with the cross-entropy on the one-hot blocks, so that categorical attributes are reconstructed as categories. In subtask 6a the network is trained on normal traffic only, so anomalous connections are expected to be reconstructed poorly; in subtask 6b it is trained on all the training data, and the same detection rule is applied.
-
 \subsection*{6.2 Threshold and test-set results}
-A connection is flagged as anomalous when its reconstruction error exceeds a threshold, set from the error distribution on normal validation data. The ECDFs of the errors show how normal and anomalous traffic are reconstructed by the two models: R16, trained on normal traffic only, and R17, trained on normal traffic and anomalies.
+A connection is flagged when its reconstruction error exceeds a threshold. The ECDFs compare R16 (trained on normal traffic only) and R17 (trained on normal traffic and anomalies).
 
 \begin{figure}[h]
 \centering
-\begin{subfigure}[b]{0.95\textwidth}\includegraphics[width=\textwidth]{figures/t6_ecdf_compare.png}\caption{}\end{subfigure}\\[2pt]
-\begin{subfigure}[b]{0.95\textwidth}\includegraphics[width=\textwidth]{figures/t6_ecdf_label_test.png}\caption{}\end{subfigure}
-\caption{(a) ECDF of the reconstruction errors on the normal validation set, the full training set and the test set, for R16 (AE trained on normal data only, left) and R17 (trained on all data, right); the dotted line is the threshold of each model. (b) Test-set ECDF per label for the same two models, each with its own threshold.}
+\includegraphics[width=0.95\textwidth]{figures/t6_ecdf_compare.png}
+\caption{ECDF of the reconstruction errors on the normal validation set, the full training set and the test set, for R16 (AE trained on normal data only, left) and R17 (trained on normal data and anomalies, right); the dotted line is the threshold of each model.}
 \label{fig:ae}
 \end{figure}
 
 \Q{How do you estimate the threshold? ECDF of the errors: what can you say, where is it higher, why?}
-The threshold is the \textbf{95th percentile of the errors on the normal validation set} (0.233 for R16). It describes ``normal'' and does not depend on the contamination, which changes between sets; it fixes an expected FPR of 5\%.
+The threshold is the \textbf{95th percentile of the errors on the normal validation set} (0.233 for R16). It describes ``normal'' only, so it does not depend on the contamination, and it fixes an expected FPR of 5\%.
 
-\begin{table}[H]
-\centering\small
-\begin{tabular}{lccc}
-\toprule
-R16 errors on & median & 95th pct & \% above threshold\\
-\midrule
-(i) normal validation & 0.010 & 0.233 & 5.0\\
-(ii) full training & 0.033 & 12.4 & 30.8\\
-(iii) test & 1.303 & 20.0 & 77.6\\
-\bottomrule
-\end{tabular}
-\caption{Reconstruction errors of R16.}
-\label{tab:aeecdf}
-\end{table}
-
-The errors of R16 span \textbf{five orders of magnitude} ($10^{-3}$ to $10^2$) and are \textbf{right-skewed} (Fig.~\ref{fig:ae}a, left; Table~\ref{tab:aeecdf}). On the normal validation set they are concentrated at small values. On the full training set they form a \emph{mixture}: about 70\% of the connections are reconstructed well, while a second group lies between $10^{-1}$ and $10^2$, with steps produced by groups of near-identical attacks. On the test set the whole distribution is shifted to the right, with a median about 130$\times$ the normal one.
-
-The errors are highest on the \textbf{test set}, followed by the full training set and the normal validation set, in the same order as the share of attacks (63.1\%, 28.6\%, 0\%). Since the AE has learnt to reconstruct normal traffic only:
+The errors of R16 span \textbf{five orders of magnitude} and are \textbf{right-skewed} (Fig.~\ref{fig:ae}, left). On the normal validation set they are concentrated at small values (median 0.010). On the full training set they form a \emph{mixture}: about 70\% of the connections are reconstructed well, while a second group lies between $10^{-1}$ and $10^2$, with steps produced by near-identical attacks (31\% above the threshold). On the test set the distribution shifts to the right (median 1.303, 78\% above the threshold). Errors are thus highest on the \textbf{test set}, then on the training set and the validation set, in the same order as the share of attacks (63.1\%, 28.6\%, 0\%), because the AE has learnt to reconstruct normal traffic only:
 \begin{itemize}[label=-]
-\item \textbf{DoS and probe}, far from normal on many features (Task~1), get errors 2--3 orders of magnitude larger: 99.7\% of test DoS and 98.5\% of test probe are above the threshold.
-\item \textbf{R2L} looks like normal FTP traffic and is reconstructed almost as well as normal traffic: only a small fraction of it exceeds the threshold.
-\item \textbf{Normal test traffic} also has higher errors than normal validation traffic: 40.6\% of it is above the threshold instead of 5\%, consistent with the normal-traffic shift found in Task~2.
+\item \textbf{DoS and probe}, far from normal on many features (Task~1), get errors 2--3 orders of magnitude larger: 99.7\% and 98.5\% of them are above the threshold.
+\item \textbf{R2L} looks like normal FTP traffic and is reconstructed almost as well as normal traffic.
+\item \textbf{Normal test traffic} also has higher errors than in validation (40.6\% above the threshold instead of 5\%), consistent with the normal-traffic shift found in Task~2.
 \end{itemize}
 
 \Q{AE trained on normal data and anomalies (R17): which model performs best on the test set, and why?}
@@ -76,23 +55,16 @@ R17, normal + anomalies & 0.282 & 0.325 & 0.081 & 0.469 & 28.6\% & 7.6\% & 9.2\%
 \label{tab:ae}
 \end{table}
 
-\begin{figure}[h]
-\centering
-\includegraphics[width=0.7\textwidth]{figures/t6_confusion.png}
-\caption{Confusion matrices on the test set for R16 (left) and R17 (right): rows are the true class, columns the predicted class.}
-\label{fig:aecm}
-\end{figure}
-
 \textbf{R16 performs best:} it detects almost all the attacks, even though it raises many false alarms, whereas R17 cannot tell the anomalies apart from normal traffic.
 \begin{itemize}[label=-]
-\item \textbf{R16} finds almost every attack (\textbf{recall 0.993}) and its score separates the classes (\textbf{ROC-AUC 0.837}). Its weak point is the false-alarm rate (40.6\%, Fig.~\ref{fig:aecm}), caused by the shift of the normal test traffic discussed above.
-\item \textbf{R17} finds \textbf{only 8\%} of the attacks (Fig.~\ref{fig:aecm}) and flags DoS (7.6\%) and probe (9.2\%) \emph{less} often than normal traffic (28.6\%); its \textbf{ROC-AUC (0.469) is below 0.5}, so its score carries no useful ranking information. Its lower false-alarm rate is not a merit, since it flags few connections of every class.
+\item \textbf{R16} finds almost every attack (\textbf{recall 0.993}) and its score separates the classes (\textbf{ROC-AUC 0.837}). Its weak point is the false-alarm rate (40.6\%), caused by the shift of the normal test traffic discussed above.
+\item \textbf{R17} finds \textbf{only 8\%} of the attacks and flags DoS (7.6\%) and probe (9.2\%) \emph{less} often than normal traffic (28.6\%); its \textbf{ROC-AUC (0.469) is below 0.5}, so its score carries no useful ranking information. Its lower false-alarm rate is not a merit, since it flags few connections of every class.
 \end{itemize}
-\textbf{Why R17 fails.} An autoencoder has \textbf{no notion of anomaly}: it learns to reconstruct whatever it is trained on. Trained on all the data, R17 also learns the attacks, and the numerous, repetitive ones (DoS and probe, 27\% of the training split) are \textbf{reconstructed as well as normal traffic}. The learning curves (Fig.~\ref{fig:aecurves}) show this: the error on the anomalous validation connections stays $\approx$100$\times$ above the normal error for R16 (8.89 against 0.083), whereas for R17 it drops to the normal level (0.10 against 0.081), and in Fig.~\ref{fig:ae}b the R17 curves of normal traffic and attacks are superimposed. R17 would only make sense without clean normal data and with truly rare anomalies, and even then its threshold here is computed on normal validation data.
+\textbf{Why R17 fails.} An autoencoder has \textbf{no notion of anomaly}: it learns to reconstruct whatever it is trained on. Trained on all the data, R17 also learns the attacks, and the numerous, repetitive ones (DoS and probe, 27\% of the training split) are \textbf{reconstructed as well as normal traffic}. The learning curves (Fig.~\ref{fig:aecurves}) show this: the error on the anomalous validation connections stays $\approx$100$\times$ above the normal error for R16 (8.89 against 0.083), whereas for R17 it drops to the normal level (0.10 against 0.081).
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.95\textwidth]{figures/t6_curves.png}
-\caption{Learning curves of R16 (AE trained on normal data only, left) and R17 (trained on all data, right): mean reconstruction error per epoch on the training data and on the normal and anomalous validation sets (log scale).}
+\includegraphics[width=0.55\textwidth]{figures/t6_curves.png}
+\caption{Learning curves of R16 (AE trained on normal data only, left) and R17 (trained on normal data and anomalies, right): mean reconstruction error per epoch on the training data and on the normal and anomalous validation sets (log scale).}
 \label{fig:aecurves}
 \end{figure}
