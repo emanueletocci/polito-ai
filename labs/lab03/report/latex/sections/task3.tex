@@ -21,7 +21,7 @@ test & \textbf{200}    & 1.231 & --    & 0.424 & 0.568 & 0.364 & 0.473 & 0.407 &
 
 \begin{figure}[!ht]
 \centering
-\includegraphics[width=0.86\textwidth]{figures/t3_lof_k.png}
+\includegraphics[width=\textwidth]{figures/t3_lof_k.png}
 \caption{Diagnostic sweep \R8 across $k\in\{5,20,200,2500\}$. Left: sorted training LOF scores for each $k$ (thresholds in legend; dotted line at LOF~$=1$). Right: validation metrics versus \texttt{n\_neighbors} (selected $k=200$ dashed).}
 \label{fig:lof}
 \end{figure}
@@ -30,7 +30,7 @@ test & \textbf{200}    & 1.231 & --    & 0.424 & 0.568 & 0.364 & 0.473 & 0.407 &
 
 \begin{figure}[!ht]
 \centering
-\includegraphics[width=0.76\textwidth]{figures/t3_lof_test_eval.png}
+\includegraphics[width=0.92\textwidth]{figures/t3_lof_test_eval.png}
 \caption{Test-set evaluation of LOF ($k=200$, threshold $1.231$). Left: confusion matrix (rows ground truth, columns LOF output). Right: log-scale ECDF of test LOF scores for normal versus anomalous traffic.}
 \label{fig:loftest}
 \end{figure}
