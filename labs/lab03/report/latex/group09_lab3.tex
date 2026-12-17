@@ -1,0 +1,77 @@
+\documentclass[10pt]{article}
+% 9pt body text (the template is single-column, article, 9pt, 1in margins)
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{mathptmx}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\makeatletter
+\renewcommand\normalsize{\@setfontsize\normalsize{9}{10.8}%
+  \abovedisplayskip 6pt plus 2pt minus 3pt \belowdisplayskip \abovedisplayskip}
+\renewcommand\small{\@setfontsize\small{8}{9.5}}
+\renewcommand\footnotesize{\@setfontsize\footnotesize{7.5}{9}}
+\renewcommand\scriptsize{\@setfontsize\scriptsize{7}{8}}
+\renewcommand\large{\@setfontsize\large{10.5}{12.5}}
+\renewcommand\Large{\@setfontsize\Large{12}{14}}
+\makeatother
+
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+\setlength{\textfloatsep}{6pt plus 2pt}
+\setlength{\floatsep}{5pt plus 2pt}
+\setlength{\intextsep}{5pt plus 2pt}
+
+\newcommand{\Q}[1]{\par\textbf{\textit{Q: #1}}\par}
+\newcommand{\R}[1]{(R#1)}
+
+\emergencystretch=1.5em
+\begin{document}
+\normalsize
+
+\begin{center}
+{\Large\textbf{Lab 3: Supervised vs Unsupervised Anomaly Detection}}\\[3pt]
+AI \& Cybersecurity\\
+Group 9\\[3pt]
+{\small Antonio Amendolara, s364109 \quad Andrea Bruno, s359688 \quad Alberto Mercurelli, s360214 \quad Emanuele Tocci, s363290}
+\end{center}
+
+%=====================================================================
+% Each section lives in its own file in sections/. To update one, replace
+% its file (it must contain only the \section{...} and its content, no
+% preamble) and recompile this file.
+%=====================================================================
+\input{sections/introduction}
+
+\input{sections/task1}
+
+\input{sections/task2}
+
+\input{sections/task3}
+
+\input{sections/task4}
+
+\input{sections/task6}
+
+\input{sections/task7}
+
+\input{sections/conclusion}
+
+%=====================================================================
+\clearpage
+\appendix
+\input{sections/logbook}
+
+\end{document}

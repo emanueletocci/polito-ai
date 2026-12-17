@@ -1,0 +1,70 @@
+\section{Task 1: The data from a domain-expert perspective}
+\Q{How many categorical and numerical attributes do you have? How are the attack labels and the binary label distributed in the training and in the test set? What fraction of anomalies do you observe, and with which implications?}
+Both \texttt{Lab3\_train.csv} (18\,831 records) and \texttt{Lab3\_test.csv} (5\,826 records) contain 43 columns: \textbf{41 input features} plus the attack \texttt{label} and \texttt{binary\_label}, with zero missing values and zero duplicate rows. Counting $0/1$ indicators as numerical, there are \textbf{3 categorical} attributes (\texttt{protocol\_type}: 3 values; \texttt{service}: 65; \texttt{flag}: 11 in training) and \textbf{38 numerical} attributes.
+
+\begin{table}[!ht]
+\centering\small\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+ & \multicolumn{4}{c}{attack \texttt{label}} & \multicolumn{2}{c}{\texttt{binary\_label}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}
+split (rows) & normal & DoS & probe & R2L & normal ($0$) & anomaly ($1$) \\
+\midrule
+train (18\,831) & 13\,448 (71.41\%) & 2\,913 (15.47\%) & 2\,289 (12.16\%) & 181 (0.96\%) & 13\,448 (71.41\%) & \textbf{5\,383 (28.59\%)}\\
+test (5\,826)   & 2\,152 (36.94\%)  & 2\,577 (44.23\%) & 1\,097 (18.83\%) & 0 (0.00\%)   & 2\,152 (36.94\%)  & \textbf{3\,674 (63.06\%)}\\
+\bottomrule
+\end{tabular}
+\caption{Distribution of the 4-class attack \texttt{label} and \texttt{binary\_label} across the training and test datasets.}
+\label{tab:labels}
+\end{table}
+
+Table~\ref{tab:labels} carries four implications for anomaly detection. (i) \emph{Anomalies are not rare}: attacks form 28.6\% of training traffic (5\,383 connections), violating the classical assumption that anomalies are ``few and different''. Numerous, repetitive DoS (15.5\%) and probe (12.2\%) records can form high-density clusters that unlabelled density-, boundary-, or centroid-based detectors treat as normal structure. (ii) \emph{Severe contamination shift}: the anomaly share jumps from 28.6\% in training to \textbf{63.1\%} in test. Quantile thresholds calibrated to flag 28.6\% of points do not transfer to the test prior, whereas thresholds anchored to clean \emph{normal} traffic (an acceptable FPR) do not depend on the prior; likewise, precision and F1 are not comparable across splits with different priors, unlike FPR, per-attack recall and ROC-AUC. (iii) \emph{Extreme rarity and test absence of R2L}: R2L accounts for 0.96\% (181 rows) in training and \textbf{0\%} in test, so R2L generalisation can only be measured on a stratified validation split. (iv) \emph{Class imbalance}: always predicting the majority class already yields 71.4\% (training) and 63.1\% (test) accuracy, so we rely on binary macro-F1.
+
+\Q{How do you preprocess categorical and numerical data? Where do you estimate the preprocessing parameters from?}
+All preprocessing rules and parameters are estimated \textbf{exclusively on the 15\,064-row training split} (80\% of \texttt{Lab3\_train.csv}, stratified on \texttt{label}, \texttt{seed=42}) to prevent data leakage into validation and test. We fit both encoder and scaler on the \emph{full} unlabelled training split (normal + attacks): this avoids assuming clean labels at preprocessing time and keeps a single shared 87-d feature space across all tasks, at the minor cost of slightly inflating standard deviations on attack-sensitive features (and exposing the normal-only tasks to attack statistics during scaling).
+\begin{itemize}
+\item \textbf{Numerical pipeline ($38\to34$ features).} We drop the 4 zero-variance columns in the training split (\texttt{urgent}, \texttt{num\_outbound\_cmds}, \texttt{is\_host\_login}, plus \texttt{land}, whose lone non-zero row fell into validation), as constant features add no signal and cause zero-division in scaling. Next, the 15 unbounded count, byte, and duration attributes ($\max>1$) receive a \texttt{log1p} transform to prevent a few extreme transfers from dominating Euclidean distances and reconstruction losses (for example, \texttt{src\_bytes} has median 207 vs maximum $3.82\cdot10^8$). All 34 retained numerical columns (the 15 log-transformed features plus 19 features already bounded in $[0,1]$) are then standardised (\texttt{StandardScaler}) so that log-scaled counts and byte volumes do not outweigh $[0,1]$ features.
+\item \textbf{Categorical pipeline ($3\to53$ columns).} One-hot encoding (\texttt{min\_frequency=20}, \texttt{handle\_unknown="infrequent\_if\_exist"}) merges rare ($<20$ training samples) and unseen categories into one \emph{infrequent} column per attribute (\texttt{protocol\_type}: $3\to3$; \texttt{service}: 24 of 65 merged $\to42$; \texttt{flag}: 4 of 11 merged $\to8$), preventing sparse dummy blow-up and unseen-category errors. Concatenating $34+53$ columns yields an \textbf{87-dimensional} matrix with zero NaNs.
+\end{itemize}
+%.....................
+\Q{Comparing the heatmaps, which features, if any, appear to distinguish specific attack types?}
+Figure~\ref{fig:heat} reports the per-class mean, relative standard deviation, and median heatmaps on the training split after \texttt{log1p} and standardisation so features share a comparable scale (raw-unit heatmaps and categorical cross-tabulations are in the notebook, Sec.~1.3); Table~\ref{tab:signatures} contrasts the resulting per-class signatures.
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=\textwidth]{figures/t1_mean.png}\\[-1pt]
+\includegraphics[width=\textwidth]{figures/t1_std.png}\\[-1pt]
+\includegraphics[width=\textwidth]{figures/t1_median.png}
+\caption{Per-attack numerical feature statistics on the training split after \texttt{log1p}+standardisation: mean z-score (top), per-class standard deviation relative to the training split capped at 2.0 (middle), and median z-score (bottom). Black vertical lines separate \texttt{[basic | content | traffic]} features.}
+\label{fig:heat}
+\end{figure}
+
+\begin{table}[!ht]
+\centering\footnotesize\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+Class & Distinguishing features (z-score) & Mean--median--std comparison \\
+\midrule
+\textbf{DoS} &
+\texttt{serror\_*} med.\ $+3.0$; \texttt{count} med.\ $+1.5$; \texttt{same\_srv\_rate} med.\ $-2.2$; zero bytes/login (\texttt{src\_bytes} $-1.6$, \texttt{dst\_bytes} $-1.2$, \texttt{logged\_in} $-1.1$). &
+\textbf{Multi-modal}: \texttt{serror\_rate} mean $+1.6 \ll$ med.\ $+3.0$ (std $1.7$) and \texttt{wrong\_fragment} std $2.5$ vs med.\ $-0.1$, reflecting mixed TCP SYN (\texttt{S0}/\texttt{private}), ICMP (\texttt{ecr\_i}), HTTP, and fragment floods. \\
+\addlinespace[2.5pt]
+\textbf{Probe} &
+\texttt{dst\_host\_same\_src\_port\_rate} med.\ $+2.4$; \texttt{dst\_host\_diff\_srv\_rate} mean $+1.4$ (med.\ $+0.8$); \texttt{dst\_host\_srv\_count} med.\ $-1.9$; \texttt{src\_bytes} med.\ $-1.3$. &
+\textbf{Multi-modal \& most variable}: traffic std up to $2.0$--$2.2$ (\texttt{duration} $1.7$); \texttt{rerror\_*} mean $+1.1$ to $+1.2$ (std $1.5$--$1.7$) vs med.\ $\le+0.5$, mixing rejected TCP scans (\texttt{REJ}/\texttt{RSTR}) and ICMP sweeps (\texttt{eco\_i}). \\
+\addlinespace[2.5pt]
+\textbf{R2L} &
+Content spikes on \texttt{hot} (mean $+3.3$) and \texttt{is\_guest\_login} ($+2.9$); low \texttt{count} ($-1.0$) and \texttt{dst\_host\_count} ($-1.5$); normal-like \texttt{logged\_in} ($+0.9$) and \texttt{src\_bytes} ($+0.6$). &
+\textbf{Intermittent signature}: both content markers drop to med.\ $-0.1$ ($<50\%$ non-zero) with extreme std ($4.4$, $4.2$); short-window traffic std is $0.0$--$0.3$, reflecting a compact \texttt{ftp}/\texttt{ftp\_data} group mimicking normal FTP. \\
+\addlinespace[2.5pt]
+\textbf{Normal} &
+Baseline near $z\approx0$ across basic and traffic features (\texttt{logged\_in} med.\ $+0.9$). &
+\textbf{Rare admin sessions}: \emph{only} class with std $1.2$ on privilege content (\texttt{root\_shell}, \texttt{su\_attempted}, \texttt{num\_root}, \texttt{num\_shells}, \texttt{num\_access\_files}; attacks $0.0$--$0.2$), driven by rare legitimate admin sessions. \\
+\bottomrule
+\end{tabularx}
+\caption{Per-class distinguishing numerical signatures from Fig.~\ref{fig:heat} (scaled z-scores, with sub-type context from the notebook, Sec.~1.3).}
+\label{tab:signatures}
+\end{table}
+
+\noindent\textbf{Cross-heatmap takeaways and hypotheses.} Comparing all three statistics is essential: the \emph{median} resists extreme minority values that pull the mean (e.g.\ R2L \texttt{hot}/\texttt{is\_guest\_login} or DoS \texttt{wrong\_fragment}), a large \emph{mean--median gap} flags indicators active only in a sub-type (DoS \texttt{serror\_*}, Probe \texttt{rerror\_*}), and \emph{std} separates compact groups (R2L short-window traffic) from multi-modal families (DoS, Probe). Hence, we expect clean-normal detectors to catch DoS and Probe easily, unlabelled density/clustering methods to treat repetitive DoS/Probe bursts as normal, R2L to be missed whenever its intermittent content markers are zero, and rare admin sessions to trigger false alarms.
