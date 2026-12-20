@@ -5,7 +5,7 @@
 <h1 align="center">Artificial Intelligence &amp; Cybersecurity</h1>
 <p align="center">
   <strong>M.Sc. in Cybersecurity Engineering — Politecnico di Torino</strong><br>
-  <em>Academic Year 2025/2026 — Group 9</em>
+  <em>Academic Year 2026/2027 — Group 9</em>
 </p>
 
 <p align="center">
