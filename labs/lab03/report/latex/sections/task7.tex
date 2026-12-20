@@ -8,7 +8,7 @@ A t-SNE map of the validation connections (which contain R2L, absent from the te
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.84\textwidth]{figures/t7_tsne.png}
+\includegraphics[width=\textwidth]{figures/t7_tsne.png}
 \caption{t-SNE (perplexity 30) of the same validation connections in four representations: original features, PCA with 8 components, PCA with 21 components, and the AE bottleneck (8). Colour = attack label.}
 \label{fig:t7tsne}
 \end{figure}
@@ -38,7 +38,7 @@ OC-SVM, PCA 21 (95\%) \R{21} & 0.873 & 0.017 & 0.915 & 0.796 & \textbf{0.945} & 
 \end{table}
 
 \Q{Compare the two OC-SVMs with the best original OC-SVM and the AE reconstruction error. Which is the best method overall? Are the AE representations meaningful?}
-The AE representations are \textbf{meaningful}: at equal dimension (8) the bottleneck is better than PCA, but 8 numbers lose much of what separates the attacks.
+The AE representations are \textbf{meaningful}: at equal dimension (8) the bottleneck is better than PCA, but 8 dimensions lose much of what separates the attacks.
 
 \textbf{AE-8 (R18) vs PCA-8 (R20).} The bottleneck is \textbf{better overall} (macro-F1 0.687 vs 0.659, ROC-AUC 0.804 vs 0.724), with fewer false alarms (5.3\% vs 8.7\%). The two inputs keep different information: the bottleneck finds more DoS (58.4\% vs 39.5\%) but far fewer probes (41.8\% vs 77.9\%).
 

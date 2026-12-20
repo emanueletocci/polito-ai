@@ -7,10 +7,10 @@
 \toprule
 split & $k$ & threshold & fit (s) & macro-F1 & precision & recall & FPR & ROC-AUC & DoS / probe / R2L \\
 \midrule
-val  & $5$             & 1.150 & 3.41  & 0.490 & 0.274 & 0.311 & 0.329 & 0.469 & 0.309 / 0.312 / 0.333 \\
-val  & $20$            & 1.159 & 2.01  & 0.518 & 0.310 & 0.328 & 0.291 & 0.508 & 0.386 / 0.247 / 0.417 \\
-val  & \textbf{200}    & 1.231 & 3.33  & \textbf{0.569} & \textbf{0.385} & \textbf{0.381} & \textbf{0.243} & 0.552 & \textbf{0.417} / \textbf{0.356} / 0.111 \\
-val  & $2\,500$        & 1.684 & 19.50 & 0.480 & 0.256 & 0.243 & 0.283 & \textbf{0.595} & 0.136 / 0.336 / \textbf{0.806} \\
+val  & $5$             & 1.150 & 0.82  & 0.490 & 0.274 & 0.311 & 0.329 & 0.469 & 0.309 / 0.312 / 0.333 \\
+val  & $20$            & 1.159 & 0.82  & 0.518 & 0.310 & 0.328 & 0.291 & 0.509 & 0.386 / 0.247 / 0.417 \\
+val  & \textbf{200}    & 1.231 & 1.13  & \textbf{0.569} & \textbf{0.385} & \textbf{0.381} & \textbf{0.243} & 0.552 & \textbf{0.417} / \textbf{0.356} / 0.111 \\
+val  & $2\,500$        & 1.684 & 2.41  & 0.480 & 0.256 & 0.243 & 0.283 & \textbf{0.595} & 0.136 / 0.336 / \textbf{0.806} \\
 \midrule
 test & \textbf{200}    & 1.231 & --    & 0.424 & 0.568 & 0.364 & 0.473 & 0.407 & 0.357 / 0.381 / -- \\
 \bottomrule
@@ -26,7 +26,7 @@ test & \textbf{200}    & 1.231 & --    & 0.424 & 0.568 & 0.364 & 0.473 & 0.407 &
 \label{fig:lof}
 \end{figure}
 
-\textbf{Selection of \texttt{n\_neighbors}.} We select $k=200$ using validation \textbf{macro-F1} under class imbalance, cross-checked against FPR, ROC-AUC and fit time (Table~\ref{tab:lof}, Fig.~\ref{fig:lof}). Small $k$ ($5$, $20$) ranks near or below random (ROC-AUC 0.469, 0.508). At $k=2\,500$, ROC-AUC (0.595) and R2L recall (0.806) peak, but DoS recall collapses to 0.136 at $\approx6\times$ the compute time. $k=200$ gives the highest macro-F1 (0.569), the highest overall, DoS and probe recall, and the lowest FPR (0.243). Choosing $k$ with validation labels assumes stronger supervision than a strictly unlabelled setting.
+\textbf{Selection of \texttt{n\_neighbors}.} We select $k=200$ using validation \textbf{macro-F1} under class imbalance, cross-checked against FPR, ROC-AUC and fit time (Table~\ref{tab:lof}, Fig.~\ref{fig:lof}). Small $k$ ($5$, $20$) ranks near or below random (ROC-AUC 0.469, 0.509). At $k=2\,500$, ROC-AUC (0.595) and R2L recall (0.806) peak, but DoS recall collapses to 0.136 at $\approx2\times$ the compute time. $k=200$ gives the highest macro-F1 (0.569), the highest overall, DoS and probe recall, and the lowest FPR (0.243). Choosing $k$ with validation labels assumes stronger supervision than a strictly unlabelled setting.
 
 \begin{figure}[!ht]
 \centering
