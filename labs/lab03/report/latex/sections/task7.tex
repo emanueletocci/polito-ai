@@ -8,12 +8,12 @@ A t-SNE map of the validation connections (which contain R2L, absent from the te
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.94\textwidth]{figures/t7_tsne.png}
+\includegraphics[width=0.84\textwidth]{figures/t7_tsne.png}
 \caption{t-SNE (perplexity 30) of the same validation connections in four representations: original features, PCA with 8 components, PCA with 21 components, and the AE bottleneck (8). Colour = attack label.}
 \label{fig:t7tsne}
 \end{figure}
 
-In the four maps \textbf{DoS and probe stay mostly in groups separated from the normal mass}, and the differences between the representations are small. In the original features and in PCA-21 the groups are compact and well separated. In PCA-8 the DoS remain a separate, more spread-out group, while the probe groups are more fragmented and some lie close to normal points. In the AE bottleneck the attack groups are smaller and more scattered, and several probe groups are close to normal regions. R2L is a tiny group among the normal points in every representation. The maps do not rank the representations; the detector results do.
+In the four maps \textbf{DoS and probe stay mostly in groups separated from the normal mass}, and the differences between the representations are small. In the original features and in PCA-21 the groups are compact and well separated. In PCA-8 the DoS remain a separate, more spread-out group, while the probe groups are more fragmented and some lie close to normal points. In the AE bottleneck the attack groups are smaller and more scattered, and several probe groups are close to normal regions. R2L is a tiny group among the normal points in every representation.
 
 \subsection*{7.2 Test-set results}
 Table~\ref{tab:t7} compares the three OC-SVMs of Task 7 with the best original OC-SVM (R1) and the AE reconstruction error (R16), on the validation and the test set.
