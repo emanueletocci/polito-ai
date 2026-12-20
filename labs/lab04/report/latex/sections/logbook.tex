@@ -1,0 +1,38 @@
+\section{Experiment logbook}
+%======================================================================
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{>{\raggedright\arraybackslash}p{0.06\textwidth}>{\raggedright\arraybackslash}p{0.03\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.24\textwidth}}
+\caption{Experiment logbook (budget: 11 of $\approx$12 runs). Results on the validation set at the selected epoch; time = training time on a Tesla T4. All runs: seed 42, batch 8, $\leq$20 epochs, patience 5, \code{head30}, 512 tokens.}\label{tab:logbook}\\
+\toprule
+Run & Task & What I changed (one thing) & Hypothesis before running & Key result (val) & What I concluded\\
+\midrule
+\endfirsthead
+\toprule
+Run & Task & What I changed (one thing) & Hypothesis before running & Key result (val) & What I concluded\\
+\midrule
+\endhead
+R1 & 3A & Baseline: pre-trained BERT, full fine-tuning, lr 3e-5, no class weights & Context should clearly beat the word-lookup baseline (macro-F1 0.488), especially on context-dependent tactics (Execution, Persistence). Rare tactics (Other, Not Malicious Yet, Defense Evasion) will stay weakest; accuracy much higher than macro-F1. & Macro-F1 0.807, acc 0.921, fidelity 0.862; Other/Impact precision $\approx$1, recall $\approx$0.5; 14 ep.\ (best 9), 58 s & Confirmed for context (+0.32). Partly wrong for rare tactics: Not Malicious Yet is rare but easy (0.94). Late epochs vary $\pm$0.02: our noise level. Next: error analysis, then a targeted fix.\\
+\midrule
+R2 ($\leftarrow$R1) & 3A & Class weights: none $\rightarrow$ $\sqrt{}$ inverse frequency & Recall on Defense Evasion, Impact, Other should rise with some precision loss on Discovery/Execution; small macro-F1 gain, likely within $\pm$0.02 because rare-tactic errors come from a few sessions. & Macro-F1 0.816, acc 0.929, fidelity 0.900; Disc.$\rightarrow$Exec.\ errors 68$\rightarrow$49; 19 ep.\ (best 14), 93 s & Gain within noise as predicted, but wrong mechanism: rare-tactic recall unchanged (Impact +2 words). Higher fidelity from short sessions. New BERT reference.\\
+\midrule
+R3 ($\leftarrow$R2) & 3A & Weight exponent 0.5 $\rightarrow$ 1 (full inverse frequency) & R2 weighting too weak: stronger weights should raise Defense Evasion and Impact recall, lowering their precision; small macro-F1 gain. Other unlikely to improve (one session with an unseen pattern). & Macro-F1 0.818, fidelity 0.883; Impact/Other recall unchanged, DE +2 words; val loss 0.65$\rightarrow$1.09; 20 ep.\ (best 17), 95 s & Largely wrong: residual rare-tactic errors are not caused by imbalance. Select on macro-F1, not val loss. Keep R2 (same F1, higher fidelity, milder).\\
+\midrule
+R4 ($\leftarrow$R2) & 3B & Initialization: pre-trained $\rightarrow$ random (same architecture, tokenizer) & Large drop vs.\ R2: macro-F1 between majority (0.105) and word-lookup (0.488); rare tactics collapse to Discovery/Execution; lr 3e-5 may be too slow. & Macro-F1 0.679, acc 0.830, fidelity 0.804; train loss 0.147; 20 ep.\ (best 19), 92 s & Partly wrong: beats word-lookup by 0.19 (context learned from scratch), but $-$0.137 vs.\ R2 (Persistence 0.80). Not converged: test the learning rate.\\
+\midrule
+R5 ($\leftarrow$R4) & 3B & lr 3e-5 $\rightarrow$ 1e-4 & No pre-trained knowledge to protect: converges within the same budget (lower train loss, earlier best epoch), +0.03--0.07, still $>$0.05 below R2; risk of instability. & Macro-F1 0.695, fidelity 0.811; train loss 0.055; val acc 0.59 at ep.\ 5; 20 ep.\ (best 18), 93 s & Gap to R2 confirmed ($\approx$0.12) and not due to optimization; gain (+0.015) and earlier convergence wrong; less stable. Pre-training improves generalization.\\
+\midrule
+R6 ($\leftarrow$R2) & 3C & Model: BERT $\rightarrow$ UniXcoder (own tokenizer, encoder-only format) & Code pre-training and its tokenizer (Task 2) should give macro-F1 $\geq$ R2, gains on Defense Evasion/Execution; Persistence/Discovery at ceiling; limited if Bash absent from pre-training; $<$0.02 inconclusive. & Macro-F1 0.850 (+0.025 on common words), plateau 0.829 vs.\ 0.788; DE 0.78, NMY 0.86; 13 ep.\ (best 8), 59 s & Partly confirmed: large DE/Impact gains, Execution flat; wrong for short sessions (NMY, Other worse, fidelity 0.882). Converges by epoch 4: try a gentler lr.\\
+\midrule
+R7 ($\leftarrow$R6) & 3C & lr 3e-5 $\rightarrow$ 2e-5 & R6 overfits quickly (val loss up from ep.\ 6): gentler lr gives a smoother plateau and later best epoch, may recover short sessions; macro-F1 within $\pm$0.02 of R6. & Macro-F1 0.862, fidelity 0.882; NMY 0.98; plateau 0.829$\pm$0.018; 13 ep.\ (best 8), 58 s & Within noise as predicted; NMY recovered; smoother curve and later convergence wrong. Best on validation: base for 3D and final candidate.\\
+\midrule
+R8 ($\leftarrow$R7) & 3D & Trainable: all $\rightarrow$ last 2 layers + head (14.2M, 11.3\%) & Slightly below R7 ($-$0.01 to $-$0.04), losses on Defense Evasion/Impact; time/epoch drops less than the parameter ratio (forward unchanged); may need more epochs. & Macro-F1 0.736, fidelity 0.800; train loss 0.31; 20 ep.\ (best 17), 1.6 s/ep., 32 s & Wrong on performance ($-$0.126, all tactics); right on cost (2.8$\times$ faster/epoch vs.\ 8.8$\times$ fewer params). Underfits: lr confounded with freezing.\\
+\midrule
+R9 ($\leftarrow$R7) & 3D & Trainable: all $\rightarrow$ head only (5{,}383, 0.004\%) & Severe underfitting at lr 2e-5: train loss well above R8, macro-F1 well below R8, possibly near word-lookup; rare tactics collapse; faster than R8. & Macro-F1 0.215, acc 0.578 (= majority); train loss 2.68$\rightarrow$1.71; 20 ep.\ (best 20), 1.1 s/ep., 22 s & Confirmed and exceeded (DE, Impact F1 = 0). Result reflects the lr as much as freezing: test a larger lr.\\
+\midrule
+R10 ($\leftarrow$R8) & 3D & lr 2e-5 $\rightarrow$ 1e-4 & Frozen weights cannot be damaged, head starts from scratch: converges in budget and recovers most of the gap (0.80--0.85); residual gap $>$0.02 = real cost of freezing (DE, Impact); same time/epoch as R8. & Macro-F1 0.812, fidelity 0.859; train loss 0.08; DE 0.60; 20 ep.\ (best 17), 1.5 s/ep., 29 s & Confirmed: recovers 60\% of the R8--R7 gap; $-$0.05 vs.\ R7 remains (DE, Impact). Faster convergence wrong. Matches full BERT (R2) with 11\% of params.\\
+\midrule
+R11 ($\leftarrow$R9) & 3D & lr 2e-5 $\rightarrow$ 1e-3 & Train loss well below R9; linear probe beats word-lookup (frozen features encode tactics), 0.55--0.70; below R10; weakest on DE and Impact; $\approx$1.1 s/epoch. & Macro-F1 0.702, fidelity 0.772; train loss plateau 0.37; Impact 0.79; 20 ep.\ (best 19), 1.5 s/ep., 29 s & Confirmed (+0.21 over word-lookup; capacity-limited). Wrong for Impact (best recall of all runs) and timing (same computation as R9, +36\%/epoch: environment noise).\\
+\bottomrule
+\end{longtable}
+}

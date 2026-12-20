@@ -1,0 +1,37 @@
+%======================================================================
+\section{Task 1: Sessions and labels}
+%======================================================================
+\textbf{1.1 Counts and alignment.} \code{train.json} has 251 sessions (11{,}471 words) and \code{test.json} 108 sessions (6{,}197 words); both contain the same 7 tactics (Table~\ref{tab:counts}, Fig.~\ref{fig:task1}). \textbf{Alignment issue:} 4 training sessions have a different number of words and labels (15/17, 48/50, 46/47, 68/67). In all 4 cases the number of labels equals \code{len(session.split(' '))}: three sessions contain double spaces (empty pieces that received a label) and one contains a non-breaking space (\code{';\textbackslash xa0done'}), which \code{str.split()} treats as whitespace. We realigned the labels to \code{split()}: labels of empty pieces are dropped, and a piece split by inner whitespace copies its label to each resulting word. All affected pieces lie inside runs of identical labels, so the fix is unambiguous; without it, the label-alignment function would silently shift labels (3 sessions) or fail (1 session). After the fix every session is aligned (11{,}471 words). Session lengths are heavy-tailed: median 17 words in train and 23.5 in test, 75th percentile 68.5 and 86, maximum 224 in both (Fig.~\ref{fig:task1}b).
+
+\begin{table}[h]
+\centering\small
+\caption{Words and sessions per tactic in the supplied files (descriptive only; test labels were never used for decisions).}
+\label{tab:counts}
+\begin{tabular}{lrrrrrr}
+\toprule
+Tactic & Train words & Test words & Train \% & Test \% & Train sessions & Test sessions\\
+\midrule
+Discovery & 6{,}009 & 3{,}307 & 52.37 & 53.36 & 107 & 56\\
+Execution & 3{,}239 & 1{,}568 & 28.23 & 25.30 & 128 & 48\\
+Persistence & 1{,}133 & 683 & 9.87 & 11.02 & 61 & 24\\
+Impact & 312 & 133 & 2.72 & 2.15 & 23 & 8\\
+Defense Evasion & 309 & 218 & 2.69 & 3.52 & 31 & 21\\
+Not Malicious Yet & 264 & 212 & 2.30 & 3.42 & 44 & 24\\
+Other & 209 & 76 & 1.82 & 1.23 & 16 & 5\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.62\textwidth}\includegraphics[width=\linewidth]{figures/c03_0.png}\caption{Words per tactic: counts and \% of partition.}\end{subfigure}\hfill
+\begin{subfigure}{0.36\textwidth}\includegraphics[width=\linewidth]{figures/c10_2.png}\caption{ECDF of words per session after the split.}\end{subfigure}
+\caption{Label distribution (train vs.\ test) and session lengths (train/validation/test, log scale).}
+\label{fig:task1}
+\end{figure}
+
+\textbf{1.2 \code{echo} in context.} The exact word \code{echo} occurs 192 times in training with 6 different labels: Persistence 104 (52 sessions), Execution 39 (31), Discovery 31 (22), Not Malicious Yet 8, Impact 6, Other 4 (test adds one Defense Evasion). It is labelled Persistence in \code{echo ./TF8899\& >{}> /etc/rc.local} (writing a malware launcher into the start-up script) and Execution in \code{echo -n test} right after running a dropped binary.
+\Q{Why might the same command receive different labels in context? What does this imply for a word-only classifier?} Because the label describes the \emph{intent of the statement}, which is encoded in the arguments, redirections (\code{>{}>}, \code{|}) and neighbouring commands, not in the command itself. Labels are assigned to whole segments (separators such as \code{;} share the label of their statement), and annotations are not always consistent: the same pattern \code{echo ... >{}> /etc/rc.local} is labelled Impact in another session. A word-only classifier can only output the majority label of each word: for \code{echo} this is right 54\% of the time in training. Over all words, a word-only \emph{oracle} that memorizes the most frequent training label of each word reaches only 77.9\% accuracy on the training set itself; 70.7\% of word occurrences belong to ambiguous word types (\code{;}, the most frequent word, has 7 labels and a 51\% majority). Context is therefore necessary, and since the decisive cue often \emph{follows} the command (\code{>{}> /etc/rc.local}), a bidirectional encoder is a natural fit.
+
+\Q{How do imbalance, rare tactics and session lengths affect your split and choice of metrics? How will you handle labels absent from a partition?}
+Discovery and Execution cover $\approx$80\% of the words, and four tactics are below 3\% each and appear in few sessions (Other: 16 training sessions). Since words of a session are strongly correlated, the effective sample size of a rare tactic is its number of \emph{sessions}. We hold out 20\% of \code{train.json} as validation, split \textbf{at session level} and stratified on the rarest tactic of each session combined with a length bin (above/below the median): train 200 sessions, validation 51, with all 7 tactics in validation (Other: 3 sessions, 42 words; Impact 5; Defense Evasion 6) and median lengths 17/19/23.5 words (train/val/test). No exact duplicates exist; after masking numbers and hex strings, 1 validation session and 2 test sessions are near-duplicates of training sessions (a small source of optimism). Accuracy is dominated by frequent tactics (always predicting Discovery gives 0.579 on validation), so we \textbf{select models on macro-F1} and report per-tactic F1 with support in words and sessions. Word-level metrics are dominated by long sessions, which are also the truncated ones, so we report session fidelity together with coverage. The label inventory is fixed to the 7 tactics of \code{train.json}; macro averages use the labels with non-zero support among the evaluated words (all 7 in every partition here), zero-support tactics get no score, and a prediction of an absent tactic still counts as an error for the true class. A single 51-session validation set gives noisy per-tactic estimates; repeated splits would have cost training runs beyond the budget.

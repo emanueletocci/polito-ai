@@ -1,0 +1,141 @@
+%======================================================================
+\section{Task 3: Training and evaluating tactic classifiers}
+%======================================================================
+\textbf{Shared protocol.} \emph{Training labels} are placed on the \textbf{first token} of each word; continuation tokens, special tokens and padding get \code{-100}. Unlike the course notebook we do not label continuation tokens, because a 30-character random string yields 10--15 tokens while \code{;} or \code{echo} yield one, which would let random strings dominate the loss, and because evaluation uses the first token anyway. We verified the alignment on validation session \code{gdisk ;} (BERT: \code{g \#\#dis \#\#k}, UniXcoder: \code{\.{G}g disk}): only the first sub-token carries the label. Retained words always form a prefix of the session, so the $i$-th labelled position is the $i$-th word (checked with assertions; coverage matches Table~\ref{tab:trunc}). Feeding gold labels as predictions gives perfect scores (metric check). Two non-trained references on validation: \emph{majority} (accuracy 0.579, macro-F1 0.105) and \emph{word-lookup} (most frequent training label per word: accuracy 0.720, macro-F1 \textbf{0.488}, fidelity 0.538), the context-free score to beat. Table~\ref{tab:runs} summarizes all runs; Fig.~\ref{fig:curves} shows learning curves and per-tactic F1.
+
+\begin{table}[h]
+\centering\small
+\caption{Validation results of all runs (selected epoch). Time: training only, Tesla T4.}
+\label{tab:runs}
+\begin{tabular}{llrrrrrr}
+\toprule
+Run & Configuration & Macro-F1 & Acc. & Fidelity & Coverage & Best/run epochs & Time (s)\\
+\midrule
+R1 & BERT pre-trained, lr 3e-5, no weights & 0.807 & 0.921 & 0.862 & 0.907 & 9/14 & 58\\
+R2 & R1 + $\sqrt{\text{inverse-frequency}}$ class weights & 0.816 & 0.929 & 0.900 & 0.907 & 14/19 & 93\\
+R3 & R2 with full inverse-frequency weights & 0.818 & 0.926 & 0.883 & 0.907 & 17/20 & 95\\
+R4 & R2 with random initialization (scratch) & 0.679 & 0.830 & 0.804 & 0.907 & 19/20 & 92\\
+R5 & R4 with lr 1e-4 & 0.695 & 0.842 & 0.811 & 0.907 & 18/20 & 93\\
+R6 & UniXcoder, R2 settings (lr 3e-5) & 0.850 & 0.937 & 0.882 & 0.917 & 8/13 & 59\\
+R7 & R6 with lr 2e-5 & \textbf{0.862} & 0.936 & 0.882 & 0.917 & 8/13 & 58\\
+R8 & R7, last 2 layers + head trainable & 0.736 & 0.842 & 0.800 & 0.917 & 17/20 & 32\\
+R9 & R7, head only & 0.215 & 0.578 & 0.418 & 0.917 & 20/20 & 22\\
+R10 & R8 with lr 1e-4 & 0.812 & 0.905 & 0.859 & 0.917 & 17/20 & 29\\
+R11 & R9 with lr 1e-3 & 0.702 & 0.826 & 0.772 & 0.917 & 19/20 & 29\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/curves.pdf}\\[-2pt]
+\includegraphics[width=0.95\textwidth]{figures/tactic_f1.pdf}
+\caption{Top: validation macro-F1 and training loss per epoch for representative runs. Bottom: per-tactic validation F1 of every run and of the word-lookup baseline (BERT and UniXcoder runs are scored on slightly different retained words).}
+\label{fig:curves}
+\end{figure}
+
+\subsection*{3A: Pre-trained BERT (R1--R3)}
+\textbf{Choices.} lr 3e-5 (within the 2e-5--5e-5 range recommended for BERT fine-tuning: a ``gentle touch'' that does not erase pre-trained knowledge), batch 8 (25 updates per epoch on 200 sessions, fits a T4 at 512 tokens), up to 20 epochs with early stopping on validation macro-F1 (few hundred examples need more than the usual 3--4 epochs), 10\% warm-up to protect the encoder while the head is random. R1 has no imbalance treatment, so that the problem is measured before being fixed. R1 reaches macro-F1 0.807 (+0.32 over word-lookup); late epochs fluctuate by about $\pm$0.02, which we use as the noise level for all comparisons. R2 adds square-root inverse-frequency class weights (Other/Discovery weight ratio $\approx$5): macro-F1 0.816 (+0.009, within noise), fidelity 0.900. Contrary to the expected mechanism, rare-tactic recall did not move (Other and Defense Evasion unchanged, Impact +2 words); the gain came from fewer Discovery$\rightarrow$Execution errors (68$\rightarrow$49) and from short Not Malicious Yet sessions, which weigh a lot in fidelity. R3 uses full inverse-frequency weights (ratio $\approx$27): macro-F1 0.818, Impact and Other recall still unchanged, Defense Evasion +2 words, more Execution false positives and lower fidelity (0.883). Its validation loss rises from 0.65 (epoch 4) to 1.09 while macro-F1 improves (over-confident predictions), which supports selecting epochs on macro-F1 rather than on validation loss. We kept \textbf{R2} as the BERT reference (same macro-F1 as R3 within noise, higher fidelity, milder intervention).
+
+\Q{Does accuracy tell the same story as macro-F1 and per-tactic scores? Which tactics are difficult, and how do support and session context explain the errors?}
+No. R1 accuracy (0.921) is dominated by Discovery and Execution, while macro-F1 (0.807) reveals that Other and Impact have precision $\approx$1 but recall $\approx$0.5, and Defense Evasion F1 is 0.52 (39 words in 5 sessions). The error analysis of R1 (Fig.~\ref{fig:conf}a) shows that errors are \emph{clustered}: 4 of 51 sessions account for 53\% of the errors, and 85\% of errors lie inside segments rather than near a label change (15.5\% of errors within one word of a change, vs.\ a base rate of 8\%). The model misattributes the intent of whole segments: a whole SSH-agent hijacking session (\code{grep SSH\_AUTH\_SOCK ...; ssh-add -l; ssh remote\_system}, gold Other) is predicted Discovery; two near-identical sessions (\code{echo ... >{}> /etc/rc.local}, gold Impact) are predicted Execution, the same pattern labelled Persistence elsewhere; \code{rm -f} of a just-used file (Defense Evasion) follows the surrounding Execution context. Difficult tactics are those whose commands overlap with frequent ones and that occur in very few sessions.
+
+\textbf{Example (validation session 72, R1).} The excerpt below shows words, gold label and prediction (alignment checked: one prediction per retained word). The session lists home directories and sends them, together with the honeypot banner (\code{SSH-2.0-Twisted}), to a Discord webhook, then deletes logs. The 44 errors cover whole segments, and some question the annotation rather than the model: deleting \code{/var/log} files is the textbook case of Defense Evasion (indicator removal), and the upload is exfiltration, yet both are labelled Discovery.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{Lll}
+\toprule
+Words (excerpt, 70 words in total) & Gold & R1 prediction\\
+\midrule
+\code{uname -s -v -n -r -m ; nproc -{}-all ; ... cut -d: -f6 /etc/passwd | grep /home/*} & Discovery & Discovery\\
+\code{>{}>} & Discovery & Persistence\\
+\code{- 188.193.7.72 SSH-2.0-Twisted | curl -i ... -F payload\_json=\{... "User Grabber"\} https://discord.com/api/webhooks/...} & Discovery & Execution\\
+\code{; find /var/log -type f -regex .*.gz\$ ; find /var/log -type f -regex ...} & Discovery & Execution\\
+\code{find /var/log -type f -delete ;} & Discovery & Defense Evasion\\
+\code{rm -rf \textasciitilde/.bash\_history ;} & Defense Evasion & Defense Evasion\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{3B: What does pre-training contribute? (R4--R5)}
+Before training we predicted (R4) a large drop with respect to R2, between the majority (0.105) and the word-lookup (0.488) baselines, because $\approx$109M parameters would have to be learned from $\approx$9k labelled words, and possibly a too-slow learning rate. The scratch model reached 0.679: worse than R2 by 0.137 but clearly \emph{above} the word-lookup baseline, so the architecture alone learns useful context from 200 sessions. It had not converged (best epoch 19/20, training loss 0.147 vs.\ 0.006 for R2). R5 raised only the learning rate to 1e-4 within the same 20-epoch budget (a scratch model has no pre-trained knowledge to protect): the training loss dropped to 0.055 but validation macro-F1 improved only to 0.695 (within noise), and early training became unstable (validation accuracy 0.59 at epoch 5).
+\Q{What do your validation results support about using a pre-trained model?} Under identical tokenizer, data, preprocessing, budget and evaluation, pre-training adds $\approx$0.12 macro-F1 (R2 0.816 vs.\ R5 0.695), and the gap is not an optimization artefact: the scratch model fits the training set much better with a higher learning rate without generalizing better. The largest differences are on Persistence (0.99 vs.\ $\approx$0.80) and Defense Evasion (0.51 vs.\ $\approx$0.25). Limits: one seed, two scratch configurations; a smaller scratch architecture or a longer budget might narrow the gap.
+
+\subsection*{3C: Does code pre-training help? (R6--R7)}
+R6 fine-tunes UniXcoder with the R2 settings and its own tokenizer and format (unavoidable changes: tokenizer, 4 special tokens, RoBERTa-style architecture, retained words; class weights recomputed with the same policy on the words UniXcoder retains). R7 changes only the learning rate (2e-5), because R6 converged by epoch 4 and its validation loss rose from epoch 6.
+\Q{Does it improve validation performance over BERT, overall and per tactic? Can this comparison isolate the effect of the pre-training corpus?}
+Yes, moderately: R6 reaches 0.850 vs.\ 0.816 (R2) at identical settings, +0.025 when both are scored on the words retained by both tokenizers, and the mean of the late-epoch plateau confirms it (0.829$\pm$0.013 vs.\ 0.788$\pm$0.025), so the gain is not a lucky epoch. It also converges faster (best epoch 8, 59 s vs.\ 93 s). Gains concentrate where BERT was weakest and the content is code-like: Defense Evasion 0.51$\rightarrow$0.73 and Impact 0.71$\rightarrow$0.81 (common words); Execution +0.01, Discovery and Persistence already at ceiling. Short, natural-language-like sessions get worse (Not Malicious Yet 0.96$\rightarrow$0.86, Other 0.71$\rightarrow$0.65), which also lowers fidelity. This matches Task 2: UniXcoder keeps shell commands and paths in more meaningful pieces, is case-sensitive and needs fewer tokens per word; BERT's \code{[UNK]} disadvantage does not apply after the 30-character cut. R7 gives 0.862 with an identical plateau (0.829$\pm$0.018): the extra peak gain comes from Not Malicious Yet (0.98) and is within noise. The comparison \textbf{cannot} isolate the pre-training corpus: tokenizer and vocabulary, casing, architecture, pre-training objectives, special-token format and retained words change together; only the last factor was controlled (common-word re-scoring).
+
+\subsection*{3D: How much of the model must be updated? (R8--R11)}
+Base: R7 (best pre-trained model on validation). A forward/backward check confirmed which parameters receive gradients: only layers 10--11 and the classifier in \code{last2} (14{,}181{,}127 of 125{,}344{,}519 parameters, 11.3\%; embeddings alone are 40.3M because of the 51k vocabulary), only the classifier in \code{head} (5{,}383, 0.004\%). At the full fine-tuning learning rate both frozen settings underfitted (R8: 0.736, training loss 0.31; R9: 0.215, accuracy at majority level, still improving at epoch 20), so we logged one learning-rate adjustment per setting: 1e-4 for \code{last2} (R10) and 1e-3 for \code{head} (R11), justified because frozen weights cannot be damaged and the head starts from scratch.
+
+\begin{table}[h]
+\centering\small
+\caption{Freezing experiments (UniXcoder, validation, Tesla T4).}
+\label{tab:freeze}
+\setlength{\tabcolsep}{3.5pt}\resizebox{\textwidth}{!}{%
+\begin{tabular}{lllrrrrrr}
+\toprule
+Run & Trainable part & lr & Trainable / total params & Macro-F1 & Fidelity & Best/run ep. & s/epoch & Total s\\
+\midrule
+R7 & all & 2e-5 & 125.3M / 125.3M (100\%) & 0.862 & 0.882 & 8/13 & 4.5 & 58.5\\
+R8 & last 2 layers + head & 2e-5 & 14.2M (11.3\%) & 0.736 & 0.800 & 17/20 & 1.6 & 32.0\\
+R10 & last 2 layers + head & 1e-4 & 14.2M (11.3\%) & 0.812 & 0.859 & 17/20 & 1.5 & 29.1\\
+R9 & head only & 2e-5 & 5{,}383 (0.004\%) & 0.215 & 0.418 & 20/20 & 1.1 & 22.0\\
+R11 & head only & 1e-3 & 5{,}383 (0.004\%) & 0.702 & 0.772 & 19/20 & 1.5 & 29.1\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/freezing_cost.pdf}
+\caption{Validation macro-F1 vs.\ trainable parameters and training time per epoch for the freezing runs.}
+\label{fig:freeze}
+\end{figure}
+
+\Q{How do performance and cost change? Are the differences worth the extra trainable parameters? What limits a timing comparison?}
+With a suitable learning rate, performance decreases monotonically as fewer parameters are updated: $-0.05$ macro-F1 for \code{last2} (R10) and $-0.16$ for \code{head} (R11) with respect to R7, mostly on Defense Evasion (0.74$\rightarrow$0.60$\rightarrow$0.51) and Other. R10 matches fully fine-tuned BERT (R2, 0.816) with 11\% of the parameters, and the linear probe R11 beats the word-lookup baseline by 0.21: frozen UniXcoder features already encode tactic-relevant context (its training loss plateaus at 0.37, a capacity limit). Time per epoch drops $\approx$3$\times$, far less than the parameter ratio, because the forward pass through all 12 layers is unchanged; total time only halves (58$\rightarrow$29 s) since frozen models need more epochs. Here the extra parameters are worth it: +0.05 macro-F1 for $\approx$30 s of training. Freezing reduces only training cost: inference on \code{cyberlab.csv} needs the same forward pass for every setting; it would matter with larger data, tight GPU memory (AdamW stores two moments per trainable parameter) or many tasks sharing one backbone. Timing limits: one run per setting on a shared Colab GPU (R9 and R11 perform identical computation but took 1.1 vs.\ 1.5 s/epoch, a 36\% difference), early stopping changes the number of epochs, validation time is excluded, and each setting was tried with two learning rates only.
+
+\subsection*{3E: Final evaluation and verdict}
+\textbf{Selection, frozen before testing.} Criterion: highest validation macro-F1; below the $\approx$0.02 noise level prefer higher fidelity, then lower cost. Choice: \textbf{R7} (UniXcoder, full fine-tuning, lr 2e-5, $\sqrt{}$ class weights, \code{head30}, epoch 8; val macro-F1 0.862). R6 (0.850) is within noise with equal fidelity and cost. Other models were evaluated on test for discussion only (Table~\ref{tab:test}).
+
+\begin{table}[h]
+\centering\small
+\caption{Validation vs.\ test (selected model R7 in bold; others for discussion). 95\% CIs: session-level bootstrap, 1{,}000 resamples.}
+\label{tab:test}
+\setlength{\tabcolsep}{3.5pt}\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & Val macro-F1 & Test macro-F1 & Test acc. & Test fidelity & Test coverage & Test macro-F1 95\% CI\\
+\midrule
+\textbf{R7} UniXcoder full & \textbf{0.862} & \textbf{0.780} & 0.915 & 0.882 & 0.949 & [0.706, 0.886]\\
+R10 UniXcoder last 2 & 0.812 & 0.740 & 0.896 & 0.863 & 0.949 & --\\
+R2 BERT pre-trained & 0.816 & 0.722 & 0.895 & 0.861 & 0.944 & [0.636, 0.831]\\
+R11 UniXcoder head & 0.702 & 0.614 & 0.807 & 0.777 & 0.949 & --\\
+R5 BERT scratch & 0.695 & 0.606 & 0.808 & 0.775 & 0.944 & --\\
+\bottomrule
+\end{tabular}}
+
+\vspace{3pt}
+\setlength{\tabcolsep}{3.5pt}\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrr}
+\toprule
+R7 on test & Def.\ Evasion & Discovery & Execution & Impact & Not Mal.\ Yet & Other & Persistence\\
+\midrule
+F1 (val F1) & 0.840 (0.740) & 0.947 (0.963) & 0.893 (0.884) & 0.740 (0.830) & 0.607 (0.976) & 0.479 (0.657) & 0.957 (0.988)\\
+Support: words / sessions & 153 / 20 & 3{,}307 / 56 & 1{,}314 / 48 & 133 / 8 & 212 / 24 & 76 / 5 & 683 / 24\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.44\textwidth}\includegraphics[width=\linewidth]{figures/c29_0.png}\caption{R1, validation.}\end{subfigure}\hspace{0.04\textwidth}
+\begin{subfigure}{0.44\textwidth}\includegraphics[width=\linewidth]{figures/c49_0.png}\caption{R7 (selected), test.}\end{subfigure}
+\caption{Confusion matrices (colour: row-normalized recall; numbers: word counts).}
+\label{fig:conf}
+\end{figure}
+
+\Q{What did pre-training, the choice of model and freezing contribute? Compare validation and test results and discuss uncertainty. Which configuration would you use next?}
+R7 reaches test macro-F1 0.780, accuracy 0.915, fidelity 0.882 (same as validation) and coverage 0.949. The validation ranking is preserved on test (R7 $>$ R10 $>$ R2 $>$ R11 $>$ R5; only R2 and R10, already within noise, swap). All models lose 0.07--0.09 macro-F1 from validation to test, which we attribute to selecting epoch and configuration on the same small validation set and to its very few rare-tactic sessions. Per-tactic estimates moved in both directions (Fig.~\ref{fig:conf}b): Defense Evasion improved (6 validation sessions vs.\ 20 test sessions), while Not Malicious Yet (recall 0.46: 64 words to Execution, 43 to Discovery) and Other (47 of 76 words to Discovery) dropped; Discovery absorbs errors (3{,}563 predictions for 3{,}307 words). A paired session-level bootstrap on test shows that the \textbf{pre-training} effect is robust (R2$-$R5: +0.119, 95\% CI [0.062, 0.181]); \textbf{UniXcoder vs.\ BERT} (R7$-$R2: +0.062, [0.001, 0.147]) and \textbf{full vs.\ last-two-layer fine-tuning} (R7$-$R10: +0.040, [0.002, 0.072]) only barely exclude zero. These intervals capture test-sampling variability only (single training seed), R7 and R2 also differ in learning rate, and three comparisons are made without correction: we treat the pre-training effect as established and the other two as consistent but tentative. Further uncertainty comes from truncation (5--9\% of words lost, mostly tails of long sessions) and from near-duplicate sessions. \textbf{For Task 4 we use R7}: best on validation, with a consistent advantage on test; its Discovery/Execution predictions are the most reliable, while Not Malicious Yet and Other tend to be absorbed by Discovery/Execution.

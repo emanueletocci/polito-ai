@@ -1,0 +1,63 @@
+%======================================================================
+\section{Task 4: From predictions to security analysis}
+%======================================================================
+\textbf{Inference.} \code{cyberlab.csv} contains 174{,}262 distinct sessions from 2019-09-01 to 2019-12-30. Timestamps are ISO 8601 strings with an explicit \code{+00:00} offset, parsed as \textbf{UTC}; days are UTC calendar days; 3 days have no data (5 and 21 September, 14 December). We applied R7 with exactly the training preprocessing (\code{split()}, \code{head30}, encoder-only format, 512 tokens, first-token prediction) in length-sorted batches (14.7 min on a T4). Only 671 sessions (0.39\%) are truncated; \textbf{word coverage is 99.33\%} (20{,}377{,}280 of 20{,}514{,}056 words) and every session has at least one prediction. Predicted words are 83.3\% Discovery, 10.7\% Execution, 5.7\% Persistence and $<$0.3\% for the four rare tactics combined, vs.\ 52/28/10\% in the training labels. This may reflect a real shift (a few automated reconnaissance scripts dominate: half of the sessions have 107--130 words) or the bias observed on test (rare tactics absorbed by Discovery); without labels we cannot separate the two. Daily volume is far from constant ($\approx$150--700 sessions/day in September, a step to $\approx$2{,}000 on 15 October, up to $\approx$6{,}300 in early December, $\approx$200 after 23 December), so bursts must be read against the daily total. \emph{All statements below are hypotheses based on unlabelled predictions.}
+
+\textbf{4.1 Commands in context.} Table~\ref{tab:cmd} reports the predicted tactics of \code{cat}, \code{grep}, \code{echo} and \code{rm}. Counts reflect a few templates repeated thousands of times, not independent decisions.
+
+\begin{table}[h]
+\centering\small
+\caption{Predicted tactic per command on CyberLab (\% of the command's retained occurrences; counts in brackets for rare pairs). Last column: share of occurrences whose prediction differs from the word-lookup label (most frequent training label of the command).}
+\label{tab:cmd}
+\setlength{\tabcolsep}{3.5pt}\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Command & Occurrences & DE & Discovery & Execution & Impact & NMY & Other & Persistence & $\neq$ lookup\\
+\midrule
+\code{cat} & 861{,}565 & 0 & 99.47 & 0.53 & 0 & (1) & 0 & 0 & 0.53\% (lookup: Discovery)\\
+\code{grep} & 996{,}374 & 0 & 99.96 & 0 & 0 & 0 & 0 & 0.04 & 0.04\% (Discovery)\\
+\code{echo} & 759{,}679 & 0 & 37.19 & 20.07 & (75) & (195) & 0.33 & 42.38 & 57.62\% (Persistence)\\
+\code{rm} & 344{,}909 & 2.37 & 88.79 & 7.25 & (2) & 0 & 0 & 1.58 & 97.63\% (Def.\ Evasion)\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\Q{Are commands always associated with the same prediction? Was a context-aware encoder useful? Is each command--tactic pair plausible in context?}
+\code{cat} and \code{grep} are almost always Discovery, driven by \code{cat /proc/cpuinfo | grep name | wc -l}. \code{echo} and \code{rm} are not: the encoder changes the decision for exactly the commands whose intent depends on their arguments (58\% and 98\% of occurrences differ from a word-lookup). One example per observed pair, with our assessment:
+\begin{itemize}
+\item \textbf{Plausible:} \code{cat /proc/version} $\rightarrow$ Discovery; \code{grep name} after \code{cat /proc/cpuinfo} $\rightarrow$ Discovery; \code{echo "root:<pwd>"|chpasswd|bash} $\rightarrow$ Persistence (account manipulation); \code{echo "cd /tmp; wget http://.../wget.sh || curl ..."} and \code{echo "IyEvYmluL2Jhc2g..."} (base64 bash script, 89{,}350 times, 100\% stable) $\rightarrow$ Execution; \code{wget .../Corona.x86\_64; chmod 777 *; ./Corona.x86\_64; rm -rf *} and \code{rm .s} in busybox loaders $\rightarrow$ Defense Evasion (trace removal); \code{echo UDP\_TEST\_DATA > /dev/udp/8.8.4.4/65000} $\rightarrow$ Not Malicious Yet (connectivity test); \code{/bin/busybox cat /dev/pts/.none} after writing a hex payload $\rightarrow$ Execution.
+\item \textbf{Annotation convention rather than semantics:} \code{rm -rf /var/tmp/.var03522123} inside a write-test routine $\rightarrow$ Discovery: labelled Discovery in all 16 training occurrences, predicted Discovery in 165{,}367 of 165{,}390 cases. \code{cat /var/tmp/.systemcache436621} $\rightarrow$ Execution (4{,}569) vs.\ Discovery (173{,}041): already split 10/16 in the training labels.
+\item \textbf{Ambiguous:} \code{grep "ssh-rsa ..." \textasciitilde/.ssh/authorized\_keys} before appending a key $\rightarrow$ Persistence (356) or Discovery (889): semantically part of SSH-key persistence, but labelled Discovery in training (validation session 113); \code{rm -rf .profile .bashrc .bash\_logout} after installing a key $\rightarrow$ Persistence (could be Defense Evasion); \code{kill -9 ...; rm -rf .dh} $\rightarrow$ Impact (2 occurrences).
+\item \textbf{Apparent mistakes:} \code{rm -rf /var/* /dev/* /tmp/*} $\rightarrow$ Execution (data destruction would be Impact); \code{ls -a; cat up.txt; wget http://.../irc/bnc.tgz} $\rightarrow$ Not Malicious Yet (downloading an IRC bouncer is not benign).
+\item \textbf{Unstable because of preprocessing:} the password change \code{echo -e "u\textbackslash np\textbackslash np"|passwd|bash} (147{,}313 occurrences) gets six tactics (Persistence only 51\%, Discovery 40\%), while the equivalent \code{echo "u:p"|chpasswd|bash} (90{,}514) is 99.7\% Persistence. Each command is a single whitespace word: \code{|chpasswd|} survives \code{head30} in 100\% of cases, \code{|passwd|bash} is cut in 100\% of cases, leaving only random credentials (e.g.\ the model sees \code{"admin\textbackslash nvqckfz14Dsq3\textbackslash nvqckfz14}). This is the information loss anticipated in Task 2.3 (correlational evidence; the templates may differ in other respects). Splitting shell operators (\code{|}, \code{;}) before tokenization would be the natural fix.
+\end{itemize}
+Most dominant templates (\code{"321" >}, \code{|passwd}, \code{|chpasswd}, the base64 script) never appear in the training data: their predictions are extrapolations.
+
+\textbf{4.2 Fingerprints over time.} A fingerprint is the ordered sequence of predicted word-level tactics of a session (retained words). IDs start at 0 in chronological order of first appearance; we count sessions per fingerprint per UTC day (Fig.~\ref{fig:fp}). The 174{,}262 sessions yield 8{,}395 fingerprints; 54.7\% occur once, the top 10 cover 28\% and the top 50 cover 54\% of sessions; 418 fingerprints include truncated (partial) sessions. The definition is very sensitive: one word predicted differently, or one extra word, creates a new fingerprint. Collapsing consecutive identical tactics into blocks reduces them to 1{,}636 families (top 10: 71.6\% of sessions); the 130-word reconnaissance script alone spans 184 fingerprints and 40{,}276 sessions.
+
+
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/c59_1.png}
+\caption{Date (UTC) vs.\ fingerprint ID for fingerprints with $\geq$50 sessions in total (356 of 8{,}395); point size/colour: sessions of that fingerprint on that day; red dotted lines: days without data.}
+\label{fig:fp}
+\vspace{4pt}
+\includegraphics[width=0.76\textwidth]{figures/c62_0.png}\\[1pt]
+\includegraphics[width=0.76\textwidth]{figures/c61_1.png}
+\caption{Top: selected fingerprints per day, absolute (log) and as \% of the day's sessions. Bottom: hourly sessions around the 10 December cut-off.}
+\label{fig:fpsel}
+\end{figure}
+
+\Q{Which fingerprints recur or show bursts? What might a burst suggest, and what further evidence is needed before calling it an attack campaign?}
+\textbf{Recurring} (Fig.~\ref{fig:fpsel}): fp 21 (14{,}024 sessions, 98 active days; \code{DIS$\times$9 $\rightarrow$ PER$\times$8 $\rightarrow$ DIS$\times$80 $\rightarrow$ EXE...}) is a 130-word script: \code{cat /proc/cpuinfo | grep name | wc -l; echo "root:<pwd>"|chpasswd|bash; echo "321" > /var/tmp/.var03522123; rm ...; cat ...}, then a base64-encoded bash script. fp 0 (6{,}721 sessions, 99 days; \code{DIS$\times$50 $\rightarrow$ DE$\times$3}) is a busybox loader (\code{enable; system; shell; sh; cat /proc/mounts; /bin/busybox TIPZU; ...; rm .s; exit}). A 107-word script with a \code{passwd} change (fp 447 and fp 412) recurs from 18 September to 30 December. \textbf{Bursts:} fp 5793 (2{,}733 sessions; peak 1{,}066 on 9 December = 17\% of the day) and its variants fp 5795 and fp 5789 (727 and 645 sessions), all 153-word sessions seen only on 7--10 December, are the 130-word script extended with SSH-key persistence (\code{rm -rf .ssh \&\& mkdir .ssh \&\& echo "ssh-rsa ..."}, predicted \code{PER$\times$20}); as it rises, fp 21 falls, suggesting a new version of the same tooling. fp 8328 (\code{DIS$\times$100}, 1{,}803 sessions, 23--30 December) reaches 67\% of the day's sessions, partly because total volume had collapsed. Conversely, fp 0 represents 85--90\% of the sessions on 1--4 September and 20--30\% in early October while its absolute count stays roughly flat (between $\approx$40 and $\approx$190 sessions/day): share bursts caused by low total volume, not by more activity.
+
+For an analyst, a burst that rises in absolute counts \emph{and} as a share of the day (fp 5793) may indicate a new or updated tool, a botnet expanding its scanning, or a reaction to a new vulnerability or credential list. Before calling it a campaign we need to exclude:
+\begin{itemize}
+\item \textbf{Collection effects.} On 10 December at $\approx$14:30 UTC hourly volume drops abruptly from $\approx$250 to $\approx$130 sessions, and 24 of the 207 fingerprints with $\geq$100 sessions (46{,}837 sessions, 26.9\% of all) have their last session between 13:30 and 15:00 that day, including unrelated scripts (the bash family and the busybox loader); 14 December has no data at all. Independent actors stopping in the same hour points to a change in sensors or dataset filtering, to be confirmed with sensor uptime and coverage logs.
+\item \textbf{Prediction errors.} fp 447 and fp 412 have near-identical daily curves; after masking quoted strings and numbers, all their sessions reduce to the same single template (\code{cat /proc/cpuinfo | grep name | wc -l ; echo -e "<STR>"|passwd|bash ; ...}). They are one script split into two fingerprints only because the truncated \code{|passwd} command is predicted Persistence in one and Discovery in the other (Task 4.1). Model errors can split one activity, or merge unrelated ones (all-Discovery scripts share the family \code{DIS}).
+\item \textbf{Truncation.} Truncated sessions have partial fingerprints that can coincide even if the sessions differ after the cut (0.39\% of sessions here).
+\item \textbf{Attribution evidence} that fingerprints do not contain: source IPs and ASNs, reused credentials, identical payload URLs or hashes, the same SSH public key or C2 addresses, synchronized timing across sensors, and a manually labelled sample to estimate the model's accuracy on this shifted distribution.
+\end{itemize}
+
+\textbf{Conclusion.} Pre-training is what makes 200 labelled sessions sufficient (+0.12 macro-F1, robust on test); code pre-training helps on code-heavy tactics but its advantage is only tentative on our small test set, and full fine-tuning is worth its small extra cost here. The predictions are useful to summarize millions of commands into a few behaviours and to spot new tool versions, but an analyst must read them against collection effects, preprocessing artefacts (the \code{passwd} case) and annotation conventions before drawing conclusions about attackers.

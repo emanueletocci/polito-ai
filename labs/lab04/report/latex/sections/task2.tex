@@ -1,0 +1,75 @@
+%======================================================================
+\section{Task 2: Tokenization and information loss}
+%======================================================================
+\textbf{2.1 Single words.} Table~\ref{tab:words} shows the pipeline setting (word preceded by a space, as in a pre-split session). \code{cat}, \code{shell}, \code{echo}, \code{top} are single tokens for both models.
+
+\begin{table}[h]
+\centering\small
+\caption{Tokenization of single words (UniXcoder: \code{\.{G}} marks a preceding space).}
+\label{tab:words}
+\begin{tabular}{lllll}
+\toprule
+Word & BERT (WordPiece) & UniXcoder (with space) & UniXcoder (no space) \\
+\midrule
+chpasswd & ch \#\#pass \#\#wd & \.{G}ch passwd & ch passwd\\
+crontab & cr \#\#ont \#\#ab & \.{G}c ront ab & cr ont ab\\
+wget & w \#\#get & \.{G}w get & w get\\
+busybox & busy \#\#box & \.{G}busy box & busybox\\
+grep & gr \#\#ep & \.{G}grep & grep\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Q{Which words are split, and why might the tokenizers differ? Is a lower token count alone evidence of a better representation?}
+BERT splits all Unix-specific commands; UniXcoder keeps \code{grep} whole and recognizes \code{passwd}, but splits \code{crontab} and \code{wget}. The vocabularies were learned on different corpora with different algorithms (BERT: uncased WordPiece, 30{,}522 entries, English prose; UniXcoder: cased byte-level BPE, 51{,}416 entries, code and text), and merges follow corpus frequency, not morphology (neither \code{cr|ont|ab} nor \code{c|ront|ab} is \code{cron|tab}). For UniXcoder the segmentation even depends on context: \code{busybox} is one token without a preceding space but two with it. A lower token count is \textbf{not} by itself evidence of a better representation: \code{[UNK]} is the shortest possible encoding and carries no information; a single rare token may have a poorly trained embedding, whereas meaningful sub-words share information across words (\code{passwd} inside \code{chpasswd}). Fewer tokens is a practical advantage for the 512-token budget; representation quality must be judged downstream (Task 3C).
+
+\textbf{2.2 Whole sessions, no truncation.} Special tokens are counted as each model receives them: 2 for BERT (\code{[CLS]}, \code{[SEP]}), 4 for UniXcoder in its official encoder-only format (\code{<s> <encoder-only> </s> ... </s>}). Table~\ref{tab:tok} (left) shows that UniXcoder looks much longer \emph{on average}, but the mean is driven by one session: session 14 (134 words) contains a 46{,}860-character base64 blob (an obfuscated script). UniXcoder's byte-level BPE never produces unknown tokens but needs $\approx$1.6 characters per token on random strings (28{,}490 tokens for that word, 28{,}922 for the session, i.e.\ 28\% of all UniXcoder training tokens). BERT first splits on punctuation (\code{+}, \code{/}, \code{=}) and then maps every piece longer than 100 characters to a single \code{[UNK]}: the session becomes 1{,}889 tokens, 113 of which are unknown. On typical sessions UniXcoder is shorter (median 64 vs.\ 71 tokens; shorter in 62.9\% of sessions). No word produces zero tokens.
+
+\textbf{2.3 Truncating words to 30 characters.} Only 1.55\% of the words (178/11{,}471, in 97 of 251 sessions) exceed 30 characters, but they hold 69.5\% of all characters. Cutting them (Table~\ref{tab:tok}, right; Fig.~\ref{fig:wordtrunc}) reduces the sessions above 512 tokens from 24 to 6 (BERT) and from 29 to 6 (UniXcoder), barely changes the median, and removes all 303 BERT unknown tokens. After the cut UniXcoder is the more compact tokenizer (2.37 vs.\ 2.77 tokens/word). The 6 sessions still above the limit have more than 150 words: they are long because of the number of words.
+
+\begin{table}[h]
+\centering\small
+\caption{Tokens per session on \code{train.json} (special tokens included), before and after truncating words to 30 characters.}
+\label{tab:tok}
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{BERT} & \multicolumn{2}{c}{UniXcoder}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+& original & words cut at 30 & original & words cut at 30\\
+\midrule
+Mean / median tokens per session & 178.6 / 71 & 128.4 / 66 & 411.3 / 64 & 112.5 / 57\\
+Max tokens per session & 1{,}889 & 920 & 28{,}922 & 826\\
+Tokens per word (no special tokens) & 3.86 & 2.77 & 8.91 & 2.37\\
+Sessions $>$ 512 tokens & 24 (9.6\%) & 6 & 29 (11.6\%) & 6\\
+Unknown tokens (sessions affected) & 303 (44) & 0 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/c18_0.png}
+\caption{Words vs.\ tokens per session (log scale) before (dots) and after (crosses) cutting words to 30 characters; red line: 512-token limit.}
+\label{fig:wordtrunc}
+\end{figure}
+
+\Q{What information may truncating words discard? Can an unknown token conceal information even when the sequence is short?}
+Mostly suffixes: file names and extensions in URLs (\code{http://159.65.222.133/swrgiuhg} loses \code{.../ssh.sh}, \code{update.s} loses \code{h}), architecture tags of binaries (\code{Linux2.6-0}) and the body of encoded payloads (base64 scripts, SSH keys, hex strings). Prefixes are often the informative part and survive (\code{AAAAB3NzaC1yc2E} identifies an \code{ssh-rsa} key, \code{IyEvYmluL2Jhc2g} is base64 for \code{\#!/bin/bash}). A long word can also hide a whole command: Task 4.1 shows that \code{echo -e "u\textbackslash np\textbackslash np"|passwd|bash} is a single word whose \code{|passwd} part is always cut. Yes, an unknown token can conceal information in a short sequence: BERT maps any piece longer than 100 characters, or containing out-of-vocabulary characters, to one \code{[UNK]} regardless of sequence length (a 300-character base64 word becomes \code{[UNK]} plus a few fragments), and its lowercasing destroys case-sensitive content (base64, passwords, file names) even without \code{[UNK]}.
+
+\textbf{2.4 Word-length policy.} On train/validation we compared no word truncation, \code{head30} (first 30 characters) and \code{head20+tail10} (first 20 + last 10, which keeps extensions). Validation coverage after 512-token truncation is 84.3/90.7/90.2\% (BERT) and 83.0/91.7/91.4\% (UniXcoder). We chose \textbf{\code{head30}} for training, evaluation and inference with both models: highest coverage for both tokenizers, no BERT \code{[UNK]}, and the same policy for every model, which keeps the comparisons of Task 3 controlled. A word is \emph{retained} if its first token fits in 512 tokens (special tokens included), consistently with the first-token evaluation protocol. Table~\ref{tab:trunc} reports the effect per partition (test measured after the choice). Excluded words are the tails of the 3--4 longest sessions per partition, almost only Execution and Defense Evasion: in validation, sequence truncation removes 55\% (BERT) and 44\% (UniXcoder) of the Defense Evasion words. Our metrics therefore describe the first $\approx$500 tokens of each session, and Defense Evasion/Execution scores are biased towards early occurrences. Sliding windows over long sessions would recover these words; we did not implement them.
+
+\begin{table}[h]
+\centering\small
+\caption{Effect of \code{head30} + 512-token truncation per partition (BERT / UniXcoder).}
+\label{tab:trunc}
+\setlength{\tabcolsep}{3.5pt}\resizebox{\textwidth}{!}{%
+\begin{tabular}{lrrrrrr}
+\toprule
+Partition & Sessions & Sessions with cut words & Sessions truncated & Words lost & Coverage (\%) & Defense Evasion words lost\\
+\midrule
+Train & 200 & 71 & 3 / 3 & 271 / 246 & 96.88 / 97.17 & 26\% / 22\%\\
+Validation & 51 & 26 & 3 / 3 & 257 / 231 & 90.74 / 91.67 & 55\% / 44\%\\
+Test & 108 & 45 & 4 / 4 & 349 / 319 & 94.37 / 94.85 & 34\% / 30\%\\
+\bottomrule
+\end{tabular}}
+\end{table}
