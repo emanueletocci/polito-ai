@@ -16,6 +16,7 @@
   <a href="#"><img src="https://img.shields.io/badge/Lab%2001-Completed-success.svg" alt="Lab 01"></a>
   <a href="#"><img src="https://img.shields.io/badge/Lab%2002-In%20Progress-yellow.svg" alt="Lab 02"></a>
   <a href="#"><img src="https://img.shields.io/badge/Lab%2003-Completed-success.svg" alt="Lab 03"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Lab%2004-In%20Progress-yellow.svg" alt="Lab 04"></a>
 </p>
 
 <p align="center">
@@ -36,6 +37,7 @@ Laboratory work, notebooks, datasets and technical reports for the **Artificial 
 | [Lab 01](labs/lab01/) | Feed-forward networks for network intrusion detection | ✅ Done | [Report](labs/lab01/report/group09_lab1.pdf) • [Notebook](labs/lab01/notebook.html) |
 | [Lab 02](labs/lab02/) | Model engineering on API-call sequences (BoW, FFNN, RNN, GNN) | 🚧 In progress | [Notes](labs/lab02/notes/Lab2_FFNN_RNN_GNN.pdf) |
 | [Lab 03](labs/lab03/) | Supervised vs unsupervised anomaly detection | ✅ Done | [Report](labs/lab03/report/latex/group09_lab3.pdf) • [Notebook](labs/lab03/notebook.ipynb) |
+| [Lab 04](labs/lab04/) | Language models for malicious SSH sessions (NLP) | 🚧 In progress | [Report](labs/lab04/report/latex/group09_lab4.pdf) • [Notebook](labs/lab04/notebook.ipynb) |
 
 ---
 
@@ -59,6 +61,12 @@ Vanilla network IDS with 41 features per connection; classes `normal`, `dos`, `p
 * Attacks don't always look like anomalies: repetitive DoS/probe traffic forms dense regions learned as normal, and **R2L** imitates normal FTP and is missed even with clean data.
 * The autoencoder is only slightly better than the OC-SVM, which trains ~800× faster (0.05 s vs 40.7 s).
 
+### Lab 04 — NLP on SSH Sessions *(in progress)*
+Word-level classification of attacker commands into 7 tactics on 251 training and 108 test SSH sessions. Compares a pre-trained BERT, a randomly initialised model, a code-specific model (UniXcoder) and partial fine-tuning, with 11 logged runs.
+* Pre-training is what makes ~200 labelled sessions enough (+0.12 macro-F1, robust on test).
+* Code pre-training helps on code-heavy tactics, but the advantage is only tentative on the small test set.
+* The best model (R7) reaches test macro-F1 **0.780**; predictions need to be read against collection and annotation artefacts.
+
 ---
 
 ## 📂 Repository Structure
@@ -71,7 +79,8 @@ polito-ai/
 └── labs/
     ├── lab01/                 # notebook, dataset, report/ (PDF + LaTeX), notes/
     ├── lab02/                 # notes/, train.json, test.json
-    └── lab03/                 # notebook, datasets, figures/, report/latex (PDF + sources)
+    ├── lab03/                 # notebook, datasets, figures/, report/latex (PDF + sources)
+    └── lab04/                 # notebook, datasets/, report/latex (PDF + sources)
 ```
 
 ---
