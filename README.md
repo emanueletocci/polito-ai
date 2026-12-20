@@ -15,6 +15,7 @@
   <a href="#"><img src="https://img.shields.io/badge/Reports-PDF%20Available-brightgreen.svg" alt="Reports"></a>
   <a href="#"><img src="https://img.shields.io/badge/Lab%2001-Completed-success.svg" alt="Lab 01"></a>
   <a href="#"><img src="https://img.shields.io/badge/Lab%2002-In%20Progress-yellow.svg" alt="Lab 02"></a>
+  <a href="#"><img src="https://img.shields.io/badge/Lab%2003-Completed-success.svg" alt="Lab 03"></a>
 </p>
 
 <p align="center">
@@ -26,51 +27,37 @@
 
 ---
 
-## 📌 Executive Summary
+## 📌 Overview
 
-This repository contains the laboratory activities, executed notebooks, datasets, automation code and technical reports developed for the **Artificial Intelligence and Cybersecurity** course at **Politecnico di Torino**, Group 9.
+Laboratory work, notebooks, datasets and technical reports for the **Artificial Intelligence and Cybersecurity** course (Group 9). Each lab studies how data representation and modelling choices affect ML models on security data.
 
-The work explores how data representation, model architecture and training choices affect the performance of machine-learning models on security-related data:
-
-1. **Network Intrusion Detection (Lab 01)**: A four-class classification task on network flows, comparing feed-forward neural network configurations, preprocessing strategies, feature bias and class-imbalance countermeasures.
-2. **Model Engineering on API-Call Sequences (Lab 02)**: A malware-vs-goodware classification task on Windows API call sequences, moving from Bag-of-Words baselines to Feed-Forward, Recurrent and Graph Neural Networks.
-
----
-
-## 📑 Technical Reports (Quick Access)
-
-- 📄 [Lab 01 Report (PDF)](labs/lab01/report/group09_lab1.pdf)
-- 🌐 [Lab 01 Executed Notebook](labs/lab01/notebook.html) • [IPYNB](labs/lab01/notebook.ipynb)
+| Lab | Topic | Status | Materials |
+| :-- | :-- | :-: | :-- |
+| [Lab 01](labs/lab01/) | Feed-forward networks for network intrusion detection | ✅ Done | [Report](labs/lab01/report/group09_lab1.pdf) • [Notebook](labs/lab01/notebook.html) |
+| [Lab 02](labs/lab02/) | Model engineering on API-call sequences (BoW, FFNN, RNN, GNN) | 🚧 In progress | [Notes](labs/lab02/notes/Lab2_FFNN_RNN_GNN.pdf) |
+| [Lab 03](labs/lab03/) | Supervised vs unsupervised anomaly detection | ✅ Done | [Report](labs/lab03/report/latex/group09_lab3.pdf) • [Notebook](labs/lab03/notebook.ipynb) |
 
 ---
 
-## 🔬 Laboratory Modules Overview
+## 🔬 Labs in brief
 
-### [Lab 01: Feed-Forward Networks for Network Intrusion Detection](labs/lab01/)
+### Lab 01 — Network Intrusion Detection
+Four-class classification (`Benign`, `Brute Force`, `DoS Hulk`, `PortScan`) on 31,507 network flows (29,384 after cleaning).
+* Preprocessing: `log1p + StandardScaler` fitted on train only, stratified 70/15/15 split.
+* Baseline (one 64-unit hidden layer): validation macro-F1 **0.983**.
+* Destination port is a shortcut feature: removing it drops macro-F1 to 0.959, mostly hurting `PortScan`.
+* Class weighting raises rare-class recall but lowers precision and macro-F1.
+* 24 controlled runs: data decisions mattered more than architecture; best test macro-F1 **0.964**.
 
-* **Testbed**: 31,507 network flows with 16 numerical features, labelled `Benign`, `Brute Force`, `DoS Hulk` and `PortScan`; PyTorch and scikit-learn pipelines executed on CPU.
-* **Investigation**:
-  * **Data Quality**: Identified 27 flows with infinite or missing values, 2 flows with negative durations/rates and 2,111 exact duplicates. After cleaning, 29,384 flows remain, with `Brute Force` still the minority class (4.9%).
-  * **Preprocessing**: Compared `StandardScaler`, `RobustScaler` and `log1p + StandardScaler`; the last option, fitted on the training split only, was selected. The 70/15/15 split is stratified to preserve the class proportions.
-  * **Baseline Model**: A single 64-unit ReLU hidden layer trained with AdamW reached a validation macro-F1 of **0.983** and accuracy of **0.992**.
-  * **Feature Bias**: Counterfactual tests and a port-free dataset (`D2`) showed that the destination port carries a strong shortcut signal; removing it lowered validation macro-F1 from 0.983 to 0.959, with `PortScan` suffering the largest loss.
-  * **Class Imbalance**: Class-weighted cross-entropy increased rare-class recall (`PortScan` recall 0.977) but reduced precision and overall macro-F1, showing that reweighting buys recall rather than balanced performance on this dataset.
-  * **Model Engineering**: Across 24 controlled runs covering depth, width, batch size, optimizer, learning rate, early stopping, weight decay, dropout and batch normalization, data decisions consistently mattered more than architecture. The best test macro-F1 was **0.964**.
-* 👉 **Read more**: [Lab 01 Report (PDF)](labs/lab01/report/group09_lab1.pdf) • [Executed Notebook](labs/lab01/notebook.html)
+### Lab 02 — API-Call Sequences *(in progress)*
+Malware vs goodware on 22,830 Windows API-call sequences (Cuckoo Sandbox). Plan: Bag-of-Words baseline → FFNN → RNN → GNN, to test whether call order and transition structure matter.
 
----
-
-### [Lab 02: Model Engineering — BoW, FFNN, RNN and GNN](labs/lab02/)
-
-* **Status**: _In progress_ — dataset and course material are available; notebook and report will be added as the lab advances.
-* **Testbed**: 22,830 sequences of Windows API calls collected through a Cuckoo Sandbox (16,325 training / 6,505 test sequences), each labelled as malware or goodware.
-* **Investigation**:
-  * **Bag-of-Words Baseline**: Represent each sequence through unigram and bigram frequencies, and evaluate shallow classifiers to test whether local call order matters.
-  * **Feed-Forward Networks**: Encode variable-length sequences into fixed-length inputs and study how the encoding affects the information available to the model.
-  * **Recurrent Networks**: Process API calls sequentially to capture short-term and long-term dependencies between calls.
-  * **Graph Neural Networks**: Represent each sequence as a directed API-call graph, comparing what the graph representation preserves and what it discards.
-  * **Central Question**: Do call order and transition structure actually matter for malware classification on this dataset?
-* 👉 **Read more**: [Lab 02 Notes (PDF)](labs/lab02/notes/Lab2_FFNN_RNN_GNN.pdf)
+### Lab 03 — Anomaly Detection
+Vanilla network IDS with 41 features per connection; classes `normal`, `dos`, `probe`, `r2l`. Compares One-Class SVM, LOF, K-Means, DBSCAN, autoencoders and PCA/AE representations (21 logged runs). Labels are never used for fitting.
+* Training on **clean normal traffic** gives the best results; both OC-SVM and autoencoder **collapse when attacks contaminate** the training set.
+* Knowing the contamination rate helps only partly: it fixes *how many* points are flagged, not *which*.
+* Attacks don't always look like anomalies: repetitive DoS/probe traffic forms dense regions learned as normal, and **R2L** imitates normal FTP and is missed even with clean data.
+* The autoencoder is only slightly better than the OC-SVM, which trains ~800× faster (0.05 s vs 40.7 s).
 
 ---
 
@@ -78,51 +65,29 @@ The work explores how data representation, model architecture and training choic
 
 ```text
 polito-ai/
-├── README.md                                         # Main Project Overview & Navigation
-├── .gitignore                                        # Standardized git ignore rules
-├── resources/
-│   └── logo_polito.jpg                               # Politecnico di Torino emblem
+├── README.md
+├── resources/                 # Logo
+├── docs/                      # Course material
 └── labs/
-    ├── lab01/
-    │   ├── notebook.ipynb                            # Lab 01 source notebook
-    │   ├── notebook.html                             # Executed notebook export
-    │   ├── dataset_lab_1.csv                         # Network-flow dataset
-    │   ├── group09_lab1.zip                          # Packaged submission archive
-    │   ├── notes/                                    # Course slides & FFNN examples
-    │   └── report/
-    │       ├── group09_lab1.pdf                      # Complete Lab 01 Technical Report
-    │       └── latex/                                # LaTeX sources and figures
-    │
-    └── lab02/
-        ├── notes/
-        │   └── Lab2_FFNN_RNN_GNN.pdf                 # Lab 02 assignment & guidelines
-        ├── train.json                                # API-call sequences (training split)
-        └── test.json                                 # API-call sequences (test split)
+    ├── lab01/                 # notebook, dataset, report/ (PDF + LaTeX), notes/
+    ├── lab02/                 # notes/, train.json, test.json
+    └── lab03/                 # notebook, datasets, figures/, report/latex (PDF + sources)
 ```
 
 ---
 
-## ⚙️ Environment & Reproducibility
-
-The notebooks are written in Python and rely on PyTorch, scikit-learn, pandas, NumPy and Matplotlib. A virtual environment is recommended:
+## ⚙️ Environment
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-
-python -m pip install --upgrade pip
+python3 -m venv .venv && source .venv/bin/activate
 pip install numpy pandas matplotlib scikit-learn torch jupyter ipykernel
-
-python -m ipykernel install --user --name=polito-ai --display-name="Python (PoliTO AI)"
 ```
 
-All experiments set a fixed seed (`SEED = 42`) so that runs are reproducible. The Lab 01 notebook is self-contained once `dataset_lab_1.csv` is present in the same directory; the HTML export contains the executed outputs.
+All experiments use a fixed seed (`SEED = 42`). Each lab notebook is self-contained once its dataset is in the same folder.
 
 ---
 
-## 👥 Authors & Research Team
-
-This laboratory work was conducted by students of the **M.Sc. in Cybersecurity Engineering** at **Politecnico di Torino**:
+## 👥 Authors
 
 | Member | Student ID |
 | :--- | :---: |
@@ -133,6 +98,6 @@ This laboratory work was conducted by students of the **M.Sc. in Cybersecurity E
 
 ---
 
-## 📜 Academic Integrity & License
+## 📜 Academic Integrity
 
-This repository contains educational and research artifacts produced for the **Artificial Intelligence and Cybersecurity** course at **Politecnico di Torino**. The experiments were conducted on academic datasets in a controlled setting, for study and model-evaluation purposes only. Please do not reuse the reports or notebooks in violation of the course's academic-integrity rules.
+Educational artifacts for the course at **Politecnico di Torino**, produced on academic datasets for study purposes only. Please do not reuse reports or notebooks in violation of the course's academic-integrity rules.
