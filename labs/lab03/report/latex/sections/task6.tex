@@ -2,7 +2,7 @@
 Task 6 investigates whether the \textbf{reconstruction error} of an autoencoder can serve as an anomaly score: a network trained through a low-dimensional bottleneck should reconstruct well the patterns seen in training and poorly those that deviate from them. In \textbf{subtask 6a} the network is fitted on normal traffic only; in \textbf{subtask 6b} on the whole training split without labels. A connection is flagged when its error exceeds a threshold estimated on normal validation data.
 
 \subsection*{6.1 Architecture}
-The model is a fully connected, \textbf{undercomplete} autoencoder: an encoder maps the 87 input features to an \textbf{8-unit bottleneck}, which compresses the input, retains its most salient features and discards the noise, and a decoder reconstructs the input from it. Each part has one hidden layer of 64 ReLU units (Table~\ref{tab:aecfg}).
+The model is a fully connected, \textbf{undercomplete} autoencoder: an encoder maps the 87 input features to an \textbf{8-unit bottleneck}, which compresses the input, and a decoder reconstructs the input from it. Each part has one hidden layer of 64 ReLU units (Table~\ref{tab:aecfg}).
 
 \begin{table}[h]
 \centering\small
@@ -11,9 +11,9 @@ The model is a fully connected, \textbf{undercomplete} autoencoder: an encoder m
 \textbf{Architecture} & 87$\to$64$\to$\textbf{8}$\to$64$\to$87 (one hidden layer in each of encoder and decoder)\\
 \textbf{Activation, optimizer} & ReLU; Adam; batch size 64\\
 \textbf{Loss, anomaly score} & MSE on the 34 scaled numerical features plus cross-entropy on each one-hot block (the per-sample error is the anomaly score)\\
+\textbf{Learning rate, epochs} & lr $10^{-2}$, chosen among $10^{-4}$, $10^{-3}$, $10^{-2}$ by the lowest normal validation error (0.443, 0.115, 0.083; R13--R15); 60 epochs, best-epoch weights restored (epoch 18; R16)\\
 \textbf{Threshold} & 95th percentile of the errors on the normal validation set\\
 \textbf{Model selection} & lowest error on the normal validation set; best-epoch weights restored\\
-\textbf{Reproducibility} & seed reset before building the model and the data loader (same initial weights and batch order in every run)\\
 \bottomrule
 \end{tabular}
 \caption{Autoencoder configuration shared by all Task 6 runs.}
@@ -25,7 +25,7 @@ A connection is flagged when its reconstruction error exceeds a threshold. The E
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=\textwidth]{figures/t6_ecdf_compare.png}
+\includegraphics[width=0.86\textwidth]{figures/t6_ecdf_compare.png}
 \caption{ECDF of the reconstruction errors on the normal validation set, the full training set and the test set, for R16 (AE trained on normal data only, left) and R17 (trained on normal data and anomalies, right); the dotted line is the threshold of each model.}
 \label{fig:ae}
 \end{figure}
@@ -36,7 +36,7 @@ The threshold is the \textbf{95th percentile of the errors on the normal validat
 The errors of R16 span \textbf{five orders of magnitude} and are \textbf{right-skewed} (Fig.~\ref{fig:ae}, left). On the normal validation set they are concentrated at small values (median 0.010). On the full training set they form a \emph{mixture}: about 70\% of the connections are reconstructed well, while a second group lies between $10^{-1}$ and $10^2$, with steps produced by near-identical attacks (31\% above the threshold). On the test set the distribution shifts to the right (median 1.303, 78\% above the threshold). Errors are thus highest on the \textbf{test set}, then on the training set and the validation set, in the same order as the share of attacks (63.1\%, 28.6\%, 0\%), because the AE has learnt to reconstruct normal traffic only:
 \begin{itemize}[label=-]
 \item \textbf{DoS and probe}, far from normal on many features (Task~1), get errors 2--3 orders of magnitude larger: 99.7\% and 98.5\% of them are above the threshold.
-\item \textbf{R2L} looks like normal FTP traffic and is reconstructed almost as well as normal traffic.
+\item \textbf{R2L} looks like normal FTP traffic and is reconstructed far better than DoS and probe, though not as well as normal traffic: only 27.8\% of the R2L validation connections (10 of 36; R2L is absent from the test set) exceed the threshold, against 5\% of the normal ones.
 \item \textbf{Normal test traffic} also has higher errors than in validation (40.6\% above the threshold instead of 5\%), consistent with the normal-traffic shift found in Task~2.
 \end{itemize}
 

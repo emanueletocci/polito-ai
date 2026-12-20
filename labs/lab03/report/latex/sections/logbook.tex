@@ -4,7 +4,7 @@
 \renewcommand{\arraystretch}{1.12}
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.06\textwidth}>{\raggedright\arraybackslash}p{0.022\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}@{}}
 \toprule
-Run & Task & What changed & Hypothesis & Key result (val) & What I concluded\\
+Run & Task & What I changed & Hypothesis & Key result (val) & What I concluded\\
 \midrule
 \endhead
 R1 & 2 & Baseline: OC-SVM, rbf, normal data only, nu=0.001 & Knowing what normal looks like should give few false alarms (FPR $\approx$ nu) and a good macro-F1; the attacks that look like normal traffic will be missed & macro-F1 0.900; FPR 0.016; recall 0.772 & Confirmed. Low FPR, strong macro-F1; misses R2L (0.25) and part of probe (0.71). Baseline; requires trusted normal data.\\

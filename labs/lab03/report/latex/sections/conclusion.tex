@@ -1,4 +1,4 @@
-\section*{Comparison of all methods and conclusions}
+\section{Comparison of all methods and conclusions}
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{figures/t8_comparison.png}
@@ -6,6 +6,6 @@
 \label{fig:cmp}
 \end{figure}
 
-What matters most is \textbf{what the detector knows about its training data} (Fig.~\ref{fig:cmp}). \textbf{Training on clean normal traffic} is by far the best setting: the autoencoder and the OC-SVM reach the top validation scores (R1, R16), and both \textbf{collapse when attacks contaminate} the training set (R7, R17). Knowing the share of attacks in training \textbf{helps only partly} \R6, because it fixes \emph{how many} points are flagged and not \emph{which} ones. On clean data the autoencoder is slightly better than the OC-SVM, which however trains about a thousand times faster, so \textbf{the extra complexity buys little}.
+What matters most is \textbf{what the detector knows about its training data} (Fig.~\ref{fig:cmp}). \textbf{Training on clean normal traffic} is by far the best setting: the autoencoder and the OC-SVM reach the top validation scores (R1, R16), and both \textbf{collapse when attacks contaminate} the training set (R7, R17). Knowing the share of attacks in training \textbf{helps only partly} \R6, because it fixes \emph{how many} points are flagged and not \emph{which} ones. On clean data the autoencoder is slightly better than the OC-SVM, which however trains about 800 times faster (0.05 s against 40.7 s), so \textbf{the extra complexity buys little}.
 
 \textbf{Attacks therefore do not always look like anomalies.} Repetitive DoS and probe traffic is 28.6\% of the training data and forms \emph{dense} regions that the models learn as normal, while rare normal traffic is flagged instead. \textbf{R2L} imitates normal FTP and is \textbf{missed even with clean data}. These results rely on a \emph{single seed} per run, on validation scores that are \emph{optimistic} because validation guided some choices, and on \emph{only 36 R2L validation samples}.
